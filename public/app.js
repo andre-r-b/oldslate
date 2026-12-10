@@ -12,8 +12,24 @@
 
   var osMatch = /(?:CPU|iPhone) OS (\d+)_/.exec(navigator.userAgent);
   var oldDevice = osMatch && parseInt(osMatch[1], 10) < 12;
-  // Breathing room between frames on an A5, so taps and scrolls stay snappy.
-  var FRAME_GAP_MS = oldDevice ? 120 : 30;
+  // Pause between frames while nothing is happening, so an A5 has time for
+  // the UI. While the user is touching the page there is no pause: that is
+  // when every frame counts (it doubles the frame rate while scrolling).
+  var IDLE_GAP_MS = oldDevice ? 120 : 30;
+  var BUSY_MS = 1500;
+  var lastInputAt = 0, gapTimer = null;
+  function frameGap() {
+    return (new Date()).getTime() - lastInputAt < BUSY_MS ? 0 : IDLE_GAP_MS;
+  }
+  // Input starts: skip whatever idle pause is pending and fetch right away.
+  function busy() {
+    lastInputAt = (new Date()).getTime();
+    if (gapTimer) {
+      clearTimeout(gapTimer);
+      gapTimer = null;
+      nextFrame();
+    }
+  }
 
   // ---- small helpers -----------------------------------------------------
 
@@ -68,6 +84,7 @@
       if (done) { done(xhr.status, data || {}); }
     };
     if (body) { body.device = DEVICE; }
+    if (path === "/api/input") { busy(); }
     xhr.send(body ? JSON.stringify(body) : null);
   }
 
@@ -157,7 +174,7 @@
       frames[live].className = "frame";
       img.className = "frame live";
       live = 1 - live;
-      setTimeout(nextFrame, FRAME_GAP_MS);
+      gapTimer = setTimeout(function () { gapTimer = null; nextFrame(); }, frameGap());
     };
     img.onerror = function () { setTimeout(nextFrame, 1000); };
     frameSeq += 1;

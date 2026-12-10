@@ -45,7 +45,9 @@ export class SessionManager {
   browser() {
     if (!this.browserPromise) {
       this.browserPromise = chromium
-        .launch({ args: ["--disable-dev-shm-usage", "--disable-gpu"] })
+        // Smooth scrolling animates every wheel step over many frames the
+        // iPad never sees; a jump needs exactly one.
+        .launch({ args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-smooth-scrolling"] })
         .then((browser) => {
           browser.on("disconnected", () => {
             // Every context died with it; clients re-open on their next 404.
@@ -184,15 +186,27 @@ export class SessionManager {
       if (!s.cdp) return;
       s.frame = Buffer.from(event.data, "base64");
       s.seq += 1;
-      s.cdp.send("Page.screencastFrameAck", { sessionId: event.sessionId }).catch(() => {});
+      // Not acked yet: Chromium sends no further frame until we ack, so it
+      // only encodes as many JPEGs as the client actually fetches. Acking
+      // here made it encode every animation frame, most of them thrown away.
+      s.pendingAck = event.sessionId;
       for (const wake of s.waiters) wake();
       s.waiters.clear();
     });
   }
 
+  // Lets Chromium produce the next frame.
+  ackFrame(s) {
+    if (s.pendingAck === null || s.pendingAck === undefined || !s.cdp) return;
+    const sessionId = s.pendingAck;
+    s.pendingAck = null;
+    s.cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  }
+
   async startCast(s) {
     if (s.casting || !s.cdp) return;
     s.casting = true;
+    s.pendingAck = null;
     const { width, height, dpr } = s.viewport;
     await s.cdp.send("Page.startScreencast", {
       format: "jpeg",
@@ -226,6 +240,9 @@ export class SessionManager {
   async frame(s) {
     s.lastFrameAt = Date.now();
     await this.startCast(s);
+    // The client is ready for more: let Chromium render the next frame while
+    // this one (if unseen) travels and decodes. At most one frame is buffered.
+    this.ackFrame(s);
     if (!(s.frame && s.seq > s.servedSeq)) {
       await new Promise((resolve) => {
         const timer = setTimeout(done, FRAME_WAIT_MS);

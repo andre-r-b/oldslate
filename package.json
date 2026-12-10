@@ -9,6 +9,7 @@
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
     "e2e": "node test/e2e/smoke.mjs",
+    "bench": "node tools/bench-scroll.mjs",
     "icons": "node tools/make-icons.mjs"
   },
   "engines": {

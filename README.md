@@ -22,8 +22,11 @@ and [Browservice](https://github.com/ttalvitie/browservice).
 - **Stays logged in.** Cookies and local storage are saved per device on the server, so a session that
   was closed while the iPad slept comes back logged in.
 - **Light on an old iPad and a Raspberry Pi.** Frames are long-polled: a new image is sent only when
-  the page changed, and the iPad asks for the next one only after it has drawn the last. When the iPad
-  sleeps, the gateway stops encoding.
+  the page changed, and the iPad asks for the next one only after it has drawn the last. Chromium only
+  encodes as many frames as the iPad fetches (each frame is acknowledged when it is served, not when
+  it is produced), and smooth scrolling is off, so a scroll step needs one frame instead of an
+  animation. While you touch the page, frames are fetched back to back; when idle, the iPad pauses
+  briefly between them. When the iPad sleeps, the gateway stops encoding.
 - **Safe by default.** A token is required; see [Security](#security).
 - One dependency (Playwright). The client is plain ES5 + `XMLHttpRequest`, because that is what Safari 9 runs.
 
@@ -76,7 +79,7 @@ Set in `.env` (read by `docker-compose.yml`).
 | `BOOKMARKS` | — | `Name=URL, Name=URL`. The first is the start page on a new device. |
 | `MAX_SESSIONS` | `4` | Open browser sessions (one per device). When full, a session idle for 2+ minutes is closed. |
 | `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
-| `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. |
+| `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 70 → 60 gives roughly 150 → 130 → 115 KB per frame; try 70 if scrolling feels slow. |
 | `IGNORE_HTTPS_ERRORS` | `0` | `1` accepts invalid certificates. Only for LAN services with self-signed certificates. |
 | `BROWSER_LOCALE` | `de-DE` | Language the remote browser asks sites for. |
 | `TZ` | `Europe/Berlin` | Time zone of the remote browser. |
@@ -123,6 +126,7 @@ npx playwright install chromium
 OLDSLATE_TOKEN=dev-token-0123456789 npm start   # http://127.0.0.1:8787/?token=dev-token-0123456789
 npm test        # unit tests
 npm run e2e     # simulated iPad 2: 1:1 rendering, rotation, typing, swiping, security headers
+npm run bench   # scrolling: frames encoded vs. delivered, frame size (GAP_MS, JPEG_QUALITY env)
 npm run icons   # regenerate public/icons
 ```
 
