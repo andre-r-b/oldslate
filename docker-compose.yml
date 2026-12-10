@@ -1,0 +1,32 @@
+services:
+  oldslate:
+    build: .
+    image: oldslate
+    container_name: oldslate
+    # On every interface so the iPad can reach it over the LAN. Do not forward
+    # this port to the internet.
+    ports:
+      - "8787:8787"
+    # Chromium spawns children that must be reaped.
+    init: true
+    shm_size: "512mb"
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # Required. Generate with: openssl rand -hex 16
+      OLDSLATE_TOKEN: "${OLDSLATE_TOKEN:?Set OLDSLATE_TOKEN in .env (see .env.example)}"
+      BOOKMARKS: "${BOOKMARKS:-}"
+      MAX_SESSIONS: "${MAX_SESSIONS:-4}"
+      SESSION_IDLE_MS: "${SESSION_IDLE_MS:-1800000}"
+      JPEG_QUALITY: "${JPEG_QUALITY:-80}"
+      IGNORE_HTTPS_ERRORS: "${IGNORE_HTTPS_ERRORS:-0}"
+      BROWSER_LOCALE: "${BROWSER_LOCALE:-de-DE}"
+      TZ: "${TZ:-Europe/Berlin}"
+    volumes:
+      - oldslate-data:/data
+
+volumes:
+  oldslate-data:

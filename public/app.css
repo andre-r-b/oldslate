@@ -1,0 +1,46 @@
+/* Safari 9: prefixed flexbox, no gap, no CSS variables, no object-fit. */
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #0d1117; }
+body { font: 15px/1.3 -apple-system, "Helvetica Neue", Helvetica, sans-serif; color: #e6edf3;
+  -webkit-text-size-adjust: 100%; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+
+#bar { height: 44px; box-sizing: border-box; padding: 5px 6px; background: #161b22; border-bottom: 1px solid #30363d;
+  display: -webkit-box; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+#bar button, #bar select { -webkit-flex: none; flex: none; margin-right: 5px; }
+#bar #hide { margin-right: 0; }
+#address { -webkit-flex: 1; flex: 1; min-width: 0; margin-right: 5px; -webkit-user-select: text; user-select: text; }
+
+button, select, input { font: inherit; color: #e6edf3; background: #21262d; border: 1px solid #30363d; border-radius: 6px;
+  height: 33px; box-sizing: border-box; padding: 0 11px; margin: 0; -webkit-appearance: none; appearance: none; outline: none; }
+input { background: #0d1117; -webkit-user-select: text; user-select: text; }
+select { max-width: 160px; }
+button.primary { background: #238636; border-color: #2ea043; font-weight: 600; }
+button.danger { color: #ff7b72; }
+button[disabled] { opacity: 0.4; }
+
+/* The frames are sized in script to exactly the rendered viewport, so they
+   are never scaled. Two of them: the next frame loads hidden, then swaps in. */
+#stage { position: relative; overflow: hidden; }
+.frame { position: absolute; top: 0; left: 0; visibility: hidden; -webkit-touch-callout: none; }
+.frame.live { visibility: visible; }
+
+/* Overlays the top of the stream rather than resizing it: a resize would make
+   the page re-layout every time the keyboard opens. */
+#kbd { display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 5; padding: 6px; background: rgba(22, 27, 34, 0.96);
+  border-bottom: 1px solid #30363d; }
+#kbd input { width: 40%; margin-right: 5px; }
+#kbd button { margin-right: 5px; }
+body.kbd-open #kbd { display: block; }
+
+#status { position: absolute; right: 8px; bottom: 8px; z-index: 4; max-width: 70%; padding: 5px 9px; border-radius: 6px;
+  background: rgba(13, 17, 23, 0.85); color: #c9d1d9; font-size: 13px; display: none; }
+#status.on { display: block; }
+#status.error { color: #ff7b72; }
+
+#show { display: none; position: absolute; right: 8px; top: 8px; z-index: 6; background: rgba(22, 27, 34, 0.85); }
+body.bar-hidden #bar { display: none; }
+body.bar-hidden #show { display: block; }
+
+#menuShade { display: none; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; }
+#menuShade.on { display: block; }
+#menu { position: absolute; width: 220px; padding: 5px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; }
+#menu button { display: block; width: 100%; margin: 0 0 4px; text-align: left; height: 40px; }

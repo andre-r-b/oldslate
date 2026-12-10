@@ -1,0 +1,55 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { isHttpUrl, loadConfig, parseBookmarks } from "../src/config.js";
+
+describe("loadConfig", () => {
+  const token = "0123456789abcdef";
+
+  it("refuses to start without a token", () => {
+    assert.throws(() => loadConfig({}), /OLDSLATE_TOKEN/);
+    assert.throws(() => loadConfig({ OLDSLATE_TOKEN: "short" }), /OLDSLATE_TOKEN/);
+  });
+
+  it("runs open only when explicitly asked to", () => {
+    assert.equal(loadConfig({ OLDSLATE_INSECURE_NO_TOKEN: "1" }).token, "");
+  });
+
+  it("applies defaults", () => {
+    const c = loadConfig({ OLDSLATE_TOKEN: token });
+    assert.equal(c.port, 8787);
+    assert.equal(c.jpegQuality, 80);
+    assert.equal(c.ignoreHttpsErrors, false);
+  });
+
+  it("rejects out-of-range numbers", () => {
+    assert.throws(() => loadConfig({ OLDSLATE_TOKEN: token, JPEG_QUALITY: "5" }), /JPEG_QUALITY/);
+    assert.throws(() => loadConfig({ OLDSLATE_TOKEN: token, PORT: "abc" }), /PORT/);
+  });
+});
+
+describe("parseBookmarks", () => {
+  it("parses name=url pairs", () => {
+    assert.deepEqual(parseBookmarks("Home Assistant=http://ha.lan:8123, Mealie=https://mealie.lan/"), [
+      { name: "Home Assistant", url: "http://ha.lan:8123" },
+      { name: "Mealie", url: "https://mealie.lan/" },
+    ]);
+  });
+
+  it("keeps = inside the URL", () => {
+    assert.equal(parseBookmarks("Search=https://x.org/?q=a")[0].url, "https://x.org/?q=a");
+  });
+
+  it("rejects non-http URLs and malformed entries", () => {
+    assert.throws(() => parseBookmarks("Bad=javascript:alert(1)"));
+    assert.throws(() => parseBookmarks("http://no-name"));
+  });
+});
+
+describe("isHttpUrl", () => {
+  it("accepts only http and https", () => {
+    assert.equal(isHttpUrl("http://ha.lan:8123/"), true);
+    assert.equal(isHttpUrl("file:///etc/passwd"), false);
+    assert.equal(isHttpUrl("chrome://settings"), false);
+    assert.equal(isHttpUrl("not a url"), false);
+  });
+});

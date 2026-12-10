@@ -1,0 +1,135 @@
+# OldSlate
+
+Keeps old iPads useful. A small gateway runs a modern Chromium on your server and streams it to the
+iPad's Safari as images; taps, swipes and typing go back the other way. Home Assistant, Mealie and
+other current web apps work on an iPad 2 with iOS 9.3.5, whose own Safari can no longer render them.
+
+Inspired by remote-browser projects such as [LegacyBrowser](https://github.com/SmugZombie/LegacyBrowser)
+and [Browservice](https://github.com/ttalvitie/browservice).
+
+[Features](#features) · [Install](#install) · [On the iPad](#on-the-ipad) · [Using it](#using-it) ·
+[Configuration](#configuration) · [Security](#security) · [Limits](#limits) · [Development](#development) ·
+[License](#license)
+
+## Features
+
+- **Sharp text.** The page is rendered at exactly the size the iPad shows it, and re-rendered on every
+  rotation, so one image pixel is one screen pixel. Nothing is scaled; scaling is what makes streamed
+  text blurry. Retina iPads get 2× frames.
+- **Tap, swipe, type.** Swipes scroll whatever is under your finger, including inner scroll areas
+  (Home Assistant dashboards). Tapping a text field opens a typing box, in password mode for password
+  fields, including fields inside shadow DOM, which Home Assistant uses for its login.
+- **Stays logged in.** Cookies and local storage are saved per device on the server, so a session that
+  was closed while the iPad slept comes back logged in.
+- **Light on an old iPad and a Raspberry Pi.** Frames are long-polled: a new image is sent only when
+  the page changed, and the iPad asks for the next one only after it has drawn the last. When the iPad
+  sleeps, the gateway stops encoding.
+- **Safe by default.** A token is required; see [Security](#security).
+- One dependency (Playwright). The client is plain ES5 + `XMLHttpRequest`, because that is what Safari 9 runs.
+
+## Install
+
+Docker Compose, on any 64-bit Linux host (x86-64 or arm64, e.g. Raspberry Pi 4/5, Compute Module 4).
+Each open session uses roughly 150–250 MB of RAM.
+
+```bash
+git clone https://github.com/andre-r-b/oldslate.git
+cd oldslate
+cp .env.example .env
+sed -i "s/^OLDSLATE_TOKEN=.*/OLDSLATE_TOKEN=$(openssl rand -hex 16)/" .env
+# optional: add your BOOKMARKS to .env
+docker compose up -d --build
+```
+
+Logs: `docker compose logs -f`. Update: `git pull && docker compose up -d --build`.
+
+## On the iPad
+
+1. **Settings → General → Auto-Lock → Never**, if the iPad is a permanent display.
+2. In Safari open `http://<server-ip>:8787/?token=<OLDSLATE_TOKEN>`.
+3. Share → **Add to Home Screen**. Keep the `?token=` in that URL: on iOS 9 a home-screen app has its
+   own cookie jar, separate from Safari's, and has to present the token itself on first launch.
+
+Launched from the home screen it runs full screen, without Safari's bars.
+
+## Using it
+
+| | |
+|---|---|
+| Tap | Clicks in the page. |
+| Swipe | Scrolls the area under your finger. |
+| Tap a text field | Opens the typing box at the top. Tap the box, type, then **Send** (or Return). |
+| **Enter** / **Tab** / **Delete** | Send what is in the box first, then press the key. Login: tap user field, type, Send; tap password field, type, **Enter**. |
+| Long press | Menu: **Keyboard**, **Restart browser** (for a page that has locked up; logins are kept). |
+| ★ | Your bookmarks. |
+| **Full** / ≡ | Hide / show the toolbar. The page is re-rendered to the new height. |
+
+iOS only raises its keyboard for a field the user tapped, which is why the typing box needs its own tap.
+
+## Configuration
+
+Set in `.env` (read by `docker-compose.yml`).
+
+| Variable | Default | |
+|---|---|---|
+| `OLDSLATE_TOKEN` | — | **Required**, at least 16 characters. |
+| `BOOKMARKS` | — | `Name=URL, Name=URL`. The first is the start page on a new device. |
+| `MAX_SESSIONS` | `4` | Open browser sessions (one per device). When full, a session idle for 2+ minutes is closed. |
+| `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
+| `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. |
+| `IGNORE_HTTPS_ERRORS` | `0` | `1` accepts invalid certificates. Only for LAN services with self-signed certificates. |
+| `BROWSER_LOCALE` | `de-DE` | Language the remote browser asks sites for. |
+| `TZ` | `Europe/Berlin` | Time zone of the remote browser. |
+
+Running without a token needs `OLDSLATE_INSECURE_NO_TOKEN=1` and is only sensible on a network you fully trust.
+
+## Security
+
+The gateway is a full browser inside your network: whoever can use it can reach everything that browser
+can. It is built accordingly.
+
+- **Token required.** The server refuses to start without one. First visit with `?token=` sets an
+  `HttpOnly` cookie. Comparison is constant-time.
+- **Same origin only.** No CORS headers; API calls must be `application/json` (which a foreign page
+  cannot send without a preflight) and a foreign `Origin` is refused. Together with the token this also
+  defeats DNS rebinding.
+- **No foreign content on the gateway's origin.** The iPad only ever receives the gateway's own static
+  files, JSON and JPEGs — never remote HTML — so a malicious page cannot script the client. The client
+  is served with a strict Content-Security-Policy and `X-Frame-Options: DENY`.
+- **Validated input.** Coordinates, scroll distances, text length (500 per request) and keys (a fixed
+  list) are checked before anything reaches the browser. Only `http(s)` URLs are opened. Device ids
+  are 128-bit random and strictly formatted, since they also name the storage file.
+- **Certificates are checked** unless `IGNORE_HTTPS_ERRORS=1`.
+- **Saved logins** are stored in a Docker volume, one file per device, mode `600`. They contain session
+  cookies: treat the volume like a password store.
+- **Container** runs as an unprivileged user with all capabilities dropped and `no-new-privileges`.
+  Chromium runs without its own sandbox, as is usual inside containers.
+- **Not encrypted in transit.** iPad ↔ gateway is plain HTTP, so on an untrusted network what you type is
+  readable. Keep it on your home network, or put it behind an HTTPS reverse proxy (iOS 9 needs TLS 1.2
+  and a certificate it trusts). Never forward the port to the internet.
+
+## Limits
+
+- A stream of images, not a local browser: expect a few frames per second, no video playback, no sound.
+- One tab. Links that open a new window open in the current one.
+- No file uploads or downloads, no copy & paste between iPad and page.
+- Pinch zoom is off, since zooming would blur the stream again.
+
+## Development
+
+```bash
+npm install
+npx playwright install chromium
+OLDSLATE_TOKEN=dev-token-0123456789 npm start   # http://127.0.0.1:8787/?token=dev-token-0123456789
+npm test        # unit tests
+npm run e2e     # simulated iPad 2: 1:1 rendering, rotation, typing, swiping, security headers
+npm run icons   # regenerate public/icons
+```
+
+`public/app.js` must stay ES5 (no `let`/`const`, arrow functions, template strings, `fetch`,
+Promises). When bumping Playwright, update `PLAYWRIGHT_VERSION` in the `Dockerfile` together with
+`package.json`.
+
+## License
+
+[AGPL-3.0](LICENSE). Copyright © 2026 Andre Baumgärtel.

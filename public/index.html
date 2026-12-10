@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- user-scalable=no: a pinch would scale the stream and blur it again. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>OldSlate</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="OldSlate">
+  <link rel="apple-touch-icon" sizes="76x76" href="icons/icon-76.png">
+  <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="bar">
+    <button id="back" type="button" title="Back">&#8249;</button>
+    <button id="forward" type="button" title="Forward">&#8250;</button>
+    <button id="reload" type="button" title="Reload">&#8635;</button>
+    <input id="address" type="url" placeholder="Address" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
+    <select id="bookmarks"><option value="">&#9733;</option></select>
+    <button id="keys" type="button" title="Keyboard">Keys</button>
+    <button id="hide" type="button" title="Full screen">Full</button>
+  </div>
+  <div id="stage">
+    <img id="frameA" class="frame" alt="">
+    <img id="frameB" class="frame" alt="">
+    <div id="kbd">
+      <input id="text" type="text" placeholder="Tap here, type, then Send" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
+      <button id="send" type="button" class="primary">Send</button>
+      <button id="enter" type="button">Enter</button>
+      <button id="tab" type="button">Tab</button>
+      <button id="backspace" type="button">Delete</button>
+      <button id="kbdClose" type="button">Close</button>
+    </div>
+    <div id="status"></div>
+  </div>
+  <button id="show" type="button" title="Show toolbar">&#8801;</button>
+  <div id="menuShade">
+    <div id="menu">
+      <button id="menuKeys" type="button">Keyboard</button>
+      <button id="menuRestart" type="button" class="danger">Restart browser</button>
+      <button id="menuCancel" type="button">Cancel</button>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
