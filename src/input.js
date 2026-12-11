@@ -68,8 +68,7 @@ export async function applyInput(page, viewport, cmd) {
   if (cmd.type === "tap") {
     const [x, y] = px(cmd.x, cmd.y);
     await page.mouse.click(x, y);
-    const focus = await page.evaluate(describeFocus).catch(() => null);
-    return { editable: Boolean(focus), password: Boolean(focus && focus.password) };
+    return focusState(page);
   }
   if (cmd.type === "scroll") {
     // Wheel events go to whatever is under the pointer; moving it to the
@@ -83,6 +82,13 @@ export async function applyInput(page, viewport, cmd) {
     await page.keyboard.type(cmd.text, { delay: 10 });
     return {};
   }
+  // Tab can move focus into a password field: report focus like a tap does,
+  // so the client masks its typing box before the password is typed.
   await page.keyboard.press(cmd.key);
-  return {};
+  return focusState(page);
+}
+
+async function focusState(page) {
+  const focus = await page.evaluate(describeFocus).catch(() => null);
+  return { editable: Boolean(focus), password: Boolean(focus && focus.password) };
 }

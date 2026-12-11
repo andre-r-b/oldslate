@@ -1,0 +1,21 @@
+# Keeps the remote Chromium patched. Playwright pins one Chromium build, so a
+# Playwright update is a browser security update.
+#
+# A Playwright bump arrives as two pull requests, one per ecosystem: the npm
+# package and the Docker base image. They must be merged together: the image
+# ships the browsers for exactly one Playwright release, and the Docker build
+# fails if the two disagree.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: daily
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: daily

@@ -1,15 +1,17 @@
 # The base image ships the browsers for one exact Playwright release, so this
 # tag MUST match the playwright version in package.json / package-lock.json.
-# A mismatch fails at runtime ("Executable doesn't exist"), not at build time.
-ARG PLAYWRIGHT_VERSION=1.63.0
-FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+# The check after npm ci fails the build if they disagree.
+FROM mcr.microsoft.com/playwright:v1.63.0-noble
 
 WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     NODE_ENV=production
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev \
+ && node -e "const fs = require('fs'); const { chromium } = require('playwright'); \
+      const exe = chromium.executablePath(); \
+      if (!fs.existsSync(exe)) { console.error('Base image has no browser for this Playwright version: ' + exe); process.exit(1); }"
 
 COPY src ./src
 COPY public ./public
@@ -18,8 +20,8 @@ COPY public ./public
 # fresh named volume inherits the right ownership.
 RUN mkdir -p /data && chown pwuser:pwuser /data && chmod 700 /data
 
-# Chromium runs without its own sandbox inside a container, so the process
-# must not also be root. pwuser ships with the Playwright image.
+# Chromium's sandbox runs as an unprivileged user (it creates user namespaces,
+# see seccomp-chromium.json). pwuser ships with the Playwright image.
 USER pwuser
 
 ENV PORT=8787 \

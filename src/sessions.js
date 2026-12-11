@@ -46,8 +46,12 @@ export class SessionManager {
     if (!this.browserPromise) {
       this.browserPromise = chromium
         // Smooth scrolling animates every wheel step over many frames the
-        // iPad never sees; a jump needs exactly one.
-        .launch({ args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-smooth-scrolling"] })
+        // iPad never sees; a jump needs exactly one. The sandbox needs user
+        // namespaces; in Docker that is what seccomp-chromium.json allows.
+        .launch({
+          chromiumSandbox: this.config.chromiumSandbox,
+          args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-smooth-scrolling"],
+        })
         .then((browser) => {
           browser.on("disconnected", () => {
             // Every context died with it; clients re-open on their next 404.
@@ -58,6 +62,12 @@ export class SessionManager {
         })
         .catch((err) => {
           this.browserPromise = null;
+          if (this.config.chromiumSandbox && /sandbox/i.test(err.message)) {
+            console.error(
+              "Chromium could not start its sandbox. In Docker, use the seccomp profile from docker-compose.yml; " +
+                "on hosts that block user namespaces, CHROMIUM_SANDBOX=0 runs without it (less isolation)."
+            );
+          }
           throw err;
         });
     }
@@ -109,17 +119,22 @@ export class SessionManager {
 
   async open(device, viewport, url) {
     if (url !== undefined && url !== "" && !isHttpUrl(url)) throw new HttpError(400, "url must be http(s)");
-    const existing = this.sessions.get(device);
-    if (existing) {
-      existing.lastSeen = Date.now();
-      await existing.ready.catch(() => {});
-      if (!existing.page) throw new HttpError(503, "session failed to start, try again");
-      await this.resize(existing, viewport);
-      if (url && url !== existing.page.url()) await this.navigate(existing, url);
-      return this.describe(existing);
+    // Re-check after every await: a parallel open may have created this device's
+    // session or taken the free slot meanwhile. Check and insert below run
+    // without an await in between, so MAX_SESSIONS holds.
+    for (;;) {
+      const existing = this.sessions.get(device);
+      if (existing) {
+        existing.lastSeen = Date.now();
+        await existing.ready.catch(() => {});
+        if (!existing.page) throw new HttpError(503, "session failed to start, try again");
+        await this.resize(existing, viewport);
+        if (url && url !== existing.page.url()) await this.navigate(existing, url);
+        return this.describe(existing);
+      }
+      if (this.sessions.size < this.config.maxSessions) break;
+      await this.evictOne();
     }
-
-    if (this.sessions.size >= this.config.maxSessions) await this.evictOne();
     const s = { device, viewport, url: url || "", title: "", frame: null, seq: 0, servedSeq: 0, waiters: new Set(),
       casting: false, lastSeen: Date.now(), lastFrameAt: Date.now(), savedAt: Date.now(), error: "" };
     this.sessions.set(device, s);

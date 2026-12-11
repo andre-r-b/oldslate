@@ -56,6 +56,7 @@ export function loadConfig(env = process.env) {
     idleMs: int(env, "SESSION_IDLE_MS", 30 * 60 * 1000, 10 * 1000, 7 * 24 * 3600 * 1000),
     jpegQuality: int(env, "JPEG_QUALITY", 80, 30, 100),
     ignoreHttpsErrors: env.IGNORE_HTTPS_ERRORS === "1",
+    chromiumSandbox: env.CHROMIUM_SANDBOX !== "0",
     locale: env.BROWSER_LOCALE || "de-DE",
     timezone: env.TZ || undefined,
   };

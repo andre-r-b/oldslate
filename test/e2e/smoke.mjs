@@ -106,6 +106,17 @@ try {
     assert.equal(value, "pässwort!");
   });
 
+  await step("Tab from a text field into a password field masks the typing box", async () => {
+    await page.click("#kbdClose");
+    await page.touchscreen.tap(100, 44 + 30);
+    await page.waitForFunction(() => / kbd-open /.test(` ${document.body.className} `), null, { timeout: 10000 });
+    assert.equal(await page.$eval("#text", (el) => el.type), "text");
+    await page.fill("#text", "user");
+    await page.click("#tab");
+    await page.waitForFunction(() => document.getElementById("text").type === "password", null, { timeout: 10000 });
+    assert.equal(await remotePage().$eval("#user", (el) => el.value), "user");
+  });
+
   await step("swipe scrolls the inner container under the finger", async () => {
     await page.click("#kbdClose");
     const cdp = await ctx.newCDPSession(page);

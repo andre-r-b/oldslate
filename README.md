@@ -81,6 +81,7 @@ Set in `.env` (read by `docker-compose.yml`).
 | `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
 | `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 70 → 60 gives roughly 150 → 130 → 115 KB per frame; try 70 if scrolling feels slow. |
 | `IGNORE_HTTPS_ERRORS` | `0` | `1` accepts invalid certificates. Only for LAN services with self-signed certificates. |
+| `CHROMIUM_SANDBOX` | `1` | `0` turns Chromium's sandbox off. Only if it cannot start on your host; see [Security](#security). |
 | `BROWSER_LOCALE` | `de-DE` | Language the remote browser asks sites for. |
 | `TZ` | `Europe/Berlin` | Time zone of the remote browser. |
 
@@ -106,7 +107,14 @@ can. It is built accordingly.
 - **Saved logins** are stored in a Docker volume, one file per device, mode `600`. They contain session
   cookies: treat the volume like a password store.
 - **Container** runs as an unprivileged user with all capabilities dropped and `no-new-privileges`.
-  Chromium runs without its own sandbox, as is usual inside containers.
+- **Chromium's own sandbox is on.** Each page renders in a separate process with its own user
+  namespace and a syscall filter, so a browser exploit does not directly reach the gateway, its token
+  or the saved logins. Docker's default seccomp profile forbids the namespaces this needs, so
+  `docker-compose.yml` uses `seccomp-chromium.json`: Docker's default plus `clone`, `unshare`, `setns`
+  and `chroot`. No capabilities are added. If Chromium cannot start on your host (some distributions
+  block unprivileged user namespaces), `CHROMIUM_SANDBOX=0` runs without it, with less isolation.
+- **Keep it updated.** Chromium comes with Playwright, so an outdated Playwright means an unpatched
+  browser. Update regularly: `git pull && docker compose up -d --build`.
 - **Not encrypted in transit.** iPad ↔ gateway is plain HTTP, so on an untrusted network what you type is
   readable. Keep it on your home network, or put it behind an HTTPS reverse proxy (iOS 9 needs TLS 1.2
   and a certificate it trusts). Never forward the port to the internet.
@@ -131,8 +139,16 @@ npm run icons   # regenerate public/icons
 ```
 
 `public/app.js` must stay ES5 (no `let`/`const`, arrow functions, template strings, `fetch`,
-Promises). When bumping Playwright, update `PLAYWRIGHT_VERSION` in the `Dockerfile` together with
-`package.json`.
+Promises).
+
+Dependabot (`.github/dependabot.yml`) checks daily and opens pull requests for Playwright. A
+Playwright release comes as two of them, the npm package and the Docker base image tag; merge both,
+since the image ships the browsers for exactly one Playwright version. The Docker build fails if the
+two disagree.
+
+`seccomp-chromium.json` is generated from Docker's default profile
+([moby/profiles](https://github.com/moby/profiles/blob/main/seccomp/default.json), Apache-2.0):
+`node tools/make-seccomp.mjs <path to default.json>`.
 
 ## License
 

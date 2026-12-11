@@ -331,7 +331,12 @@
 
   function key(name) {
     return function () {
-      sendText(function () { api("POST", "/api/input", { type: "key", key: name }, null); });
+      sendText(function () {
+        api("POST", "/api/input", { type: "key", key: name }, function (code, data) {
+          // Tab may land in a password field: mask the box before it is typed.
+          if (code === 200 && data.editable && hasClass("kbd-open")) { openKeyboard(data.password, false); }
+        });
+      });
     };
   }
 
