@@ -33,11 +33,16 @@ export function parseInput(body) {
       return { type, x: fraction(body.x, "x"), y: fraction(body.y, "y") };
     case "scroll":
       return { type, x: fraction(body.x, "x"), y: fraction(body.y, "y"), dx: delta(body.dx), dy: delta(body.dy) };
-    case "text": {
-      const text = typeof body.text === "string" ? body.text : "";
-      if (!text) throw new InputError("text must be a non-empty string");
+    case "edit": {
+      // Live typing: the client sends how its box changed since the last
+      // request, as "delete this many characters, then type this".
+      const back = Number(body.back || 0);
+      const text = body.text === undefined ? "" : body.text;
+      if (!Number.isInteger(back) || back < 0 || back > MAX_TEXT) throw new InputError(`back must be an integer 0..${MAX_TEXT}`);
+      if (typeof text !== "string") throw new InputError("text must be a string");
       if (text.length > MAX_TEXT) throw new InputError(`text is limited to ${MAX_TEXT} characters`);
-      return { type, text };
+      if (!back && !text) throw new InputError("edit must delete or type something");
+      return { type, back, text };
     }
     case "key":
       if (!KEYS.includes(body.key)) throw new InputError("unsupported key");
@@ -78,8 +83,9 @@ export async function applyInput(page, viewport, cmd) {
     await page.mouse.wheel(cmd.dx, cmd.dy);
     return {};
   }
-  if (cmd.type === "text") {
-    await page.keyboard.type(cmd.text, { delay: 10 });
+  if (cmd.type === "edit") {
+    for (let i = 0; i < cmd.back; i++) await page.keyboard.press("Backspace");
+    if (cmd.text) await page.keyboard.type(cmd.text, { delay: 10 });
     return {};
   }
   // Tab can move focus into a password field: report focus like a tap does,

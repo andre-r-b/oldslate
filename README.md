@@ -5,7 +5,7 @@ iPad's Safari as images; taps, swipes and typing go back the other way. Home Ass
 other current web apps work on an iPad 2 with iOS 9.3.5, whose own Safari can no longer render them.
 
 Inspired by remote-browser projects such as [LegacyBrowser](https://github.com/SmugZombie/LegacyBrowser)
-and [Browservice](https://github.com/ttalvitie/browservice).
+and [Browservice](https://github.com/ttalvitie/browservice).|
 
 [Features](#features) · [Install](#install) · [On the iPad](#on-the-ipad) · [Using it](#using-it) ·
 [Configuration](#configuration) · [Security](#security) · [Limits](#limits) · [Development](#development) ·
@@ -18,7 +18,8 @@ and [Browservice](https://github.com/ttalvitie/browservice).
   text blurry. Retina iPads get 2× frames.
 - **Tap, swipe, type.** Swipes scroll whatever is under your finger, including inner scroll areas
   (Home Assistant dashboards). Tapping a text field opens a typing box, in password mode for password
-  fields, including fields inside shadow DOM, which Home Assistant uses for its login.
+  fields, including fields inside shadow DOM, which Home Assistant uses for its login. Typing is live,
+  so search fields that filter as you type (Mealie, for example) do so here too.
 - **Stays logged in.** Cookies and local storage are saved per device on the server, so a session that
   was closed while the iPad slept comes back logged in.
 - **Light on an old iPad and a Raspberry Pi.** Frames are long-polled: a new image is sent only when
@@ -61,8 +62,8 @@ Launched from the home screen it runs full screen, without Safari's bars.
 |---|---|
 | Tap | Clicks in the page. |
 | Swipe | Scrolls the area under your finger. |
-| Tap a text field | Opens the typing box at the top. Tap the box, type, then **Send** (or Return). |
-| **Enter** / **Tab** / **Delete** | Send what is in the box first, then press the key. Login: tap user field, type, Send; tap password field, type, **Enter**. |
+| Tap a text field | Opens the typing box at the top. Tap the box and type: every letter goes straight to the page, so search fields filter as you type. **Done** closes the box. |
+| **Enter** / **Tab** / **Delete** | Press that key in the page (Return on the iPad keyboard is Enter). Login: tap user field, type, **Tab**, type password, **Enter**. |
 | Long press | Menu: **Keyboard**, **Restart browser** (for a page that has locked up; logins are kept). |
 | ★ | Your bookmarks. |
 | **Full** / ≡ | Hide / show the toolbar. The page is re-rendered to the new height. |
@@ -121,10 +122,29 @@ can. It is built accordingly.
 
 ## Limits
 
-- A stream of images, not a local browser: expect a few frames per second, no video playback, no sound.
+- A stream of images, not a local browser: expect a few frames per second.
+- **No video and no sound.** See below.
 - One tab. Links that open a new window open in the current one.
 - No file uploads or downloads, no copy & paste between iPad and page.
 - Pinch zoom is off, since zooming would blur the stream again.
+
+### Why no video and no sound
+
+The page runs on the server; the iPad only receives still images of it.
+
+- **Video** would need a real video stream. At a few JPEG frames per second, encoded on a Raspberry
+  Pi, a video plays as a slide show, and encoding faster would load the Pi and the iPad's network
+  far more than a dashboard does.
+- **Sound** is produced on the server, where Chromium runs muted: there is no speaker. Bringing it to
+  the iPad would need a virtual sound card per session, an audio encoder (ffmpeg) and a separate
+  audio stream to Safari, which adds load and attack surface to the container. It would also lag a few
+  seconds behind the picture (press pause, the sound stops later), and a home-screen web app on iOS 9
+  may stop playing when the screen locks.
+- **Spotify and other DRM services** would not play even then: they need Widevine, which the
+  Chromium used here does not include.
+
+For music or audiobooks, play them on a device with a proper speaker and use the iPad as the remote,
+for example through a Home Assistant media player card.
 
 ## Development
 

@@ -20,10 +20,16 @@ describe("parseInput", () => {
     assert.equal(cmd.dy, 13);
   });
 
-  it("bounds text", () => {
-    assert.equal(parseInput({ type: "text", text: "pässwort" }).text, "pässwort");
-    assert.throws(() => parseInput({ type: "text", text: "x".repeat(MAX_TEXT + 1) }), InputError);
-    assert.throws(() => parseInput({ type: "text", text: 42 }), InputError);
+  it("bounds live-typing edits", () => {
+    assert.deepEqual(parseInput({ type: "edit", text: "pässwort" }), { type: "edit", back: 0, text: "pässwort" });
+    assert.deepEqual(parseInput({ type: "edit", back: 2, text: "r" }), { type: "edit", back: 2, text: "r" });
+    assert.deepEqual(parseInput({ type: "edit", back: 3 }), { type: "edit", back: 3, text: "" });
+    assert.throws(() => parseInput({ type: "edit", text: "x".repeat(MAX_TEXT + 1) }), InputError);
+    assert.throws(() => parseInput({ type: "edit", back: MAX_TEXT + 1 }), InputError);
+    assert.throws(() => parseInput({ type: "edit", back: -1 }), InputError);
+    assert.throws(() => parseInput({ type: "edit", back: 1.5 }), InputError);
+    assert.throws(() => parseInput({ type: "edit", text: 42 }), InputError);
+    assert.throws(() => parseInput({ type: "edit" }), InputError);
   });
 
   it("allows only listed keys", () => {

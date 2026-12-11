@@ -204,6 +204,8 @@
     api("POST", "/api/input", { type: "tap", x: p.x, y: p.y }, function (code, data) {
       if (code !== 200) { return; }
       if (data.editable) {
+        // A (new) field has focus: the box starts empty for it.
+        resetTyping();
         openKeyboard(data.password, false);
       } else if (hasClass("kbd-open") && !textBox.value) {
         closeKeyboard();
@@ -296,12 +298,67 @@
   // The stream is an image, so iOS has nothing to raise its keyboard for.
   // This box is that field; what is typed goes to whatever has focus in the
   // remote page. It opens by itself when a tap lands in a text field there.
+  //
+  // Typing is live: every change to the box is sent as "delete n characters,
+  // then type this", so search fields filter while you type. One request in
+  // flight; changes in the meantime go out together with the next one.
 
-  var sending = false;
+  var typed = "";        // what the remote field has received from the box
+  var typing = false;    // a request is in flight
+  var typingGen = 0;     // bumped when the box is reset; stale replies are ignored
+  var afterTyping = [];  // run once the remote field has caught up
+
+  // Backspace removes one character as the user sees it; count a surrogate
+  // pair (emoji) as one.
+  function charCount(s) { return s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length; }
+
+  function syncTyping() {
+    if (typing) { return; }
+    var value = textBox.value;
+    if (value === typed) {
+      var waiting = afterTyping;
+      afterTyping = [];
+      for (var i = 0; i < waiting.length; i++) { waiting[i](); }
+      return;
+    }
+    var same = 0;
+    while (same < value.length && same < typed.length && value.charAt(same) === typed.charAt(same)) { same++; }
+    // Never split a surrogate pair.
+    if (same > 0 && /[\uD800-\uDBFF]/.test(typed.charAt(same - 1))) { same--; }
+    var gen = typingGen;
+    typing = true;
+    api("POST", "/api/input", { type: "edit", back: charCount(typed.slice(same)), text: value.slice(same) }, function (code, data) {
+      typing = false;
+      if (gen !== typingGen) { syncTyping(); return; }
+      // On failure, give up on this change rather than retry it forever;
+      // whatever waits (a key, closing the box) still runs.
+      if (code !== 200) { status(data.error || "Typing failed", true); }
+      typed = value;
+      syncTyping();
+    });
+  }
+
+  // Empties the box without touching the remote field (a new field, or done).
+  function resetTyping() {
+    typingGen++;
+    typed = "";
+    afterTyping = [];
+    textBox.value = "";
+  }
+
+  // Waits until the remote field has everything typed, then empties the box
+  // and runs next. The key buttons use it, so "type password, Enter" works.
+  function finishTyping(next) {
+    afterTyping.push(function () {
+      resetTyping();
+      if (next) { next(); }
+    });
+    syncTyping();
+  }
 
   function openKeyboard(password, focusNow) {
     textBox.type = password ? "password" : "text";
-    textBox.placeholder = password ? "Password: tap here, type, then Enter" : "Tap here, type, then Send";
+    textBox.placeholder = password ? "Password: tap here, type, then Enter" : "Tap here and type";
     setClass("kbd-open", true);
     // iOS only shows its keyboard for focus() inside a real tap.
     if (focusNow) { textBox.focus(); }
@@ -309,29 +366,14 @@
 
   function closeKeyboard() {
     textBox.blur();
-    textBox.value = "";
+    resetTyping();
     setClass("kbd-open", false);
     window.scrollTo(0, 0); // iOS may have scrolled the body to show the box
   }
 
-  // Sends what is in the box, then runs next. The key buttons use it, so
-  // "type password, tap Enter" is a single step.
-  function sendText(next) {
-    if (sending) { return; }
-    var value = textBox.value;
-    if (!value) { if (next) { next(); } return; }
-    sending = true;
-    api("POST", "/api/input", { type: "text", text: value }, function (code, data) {
-      sending = false;
-      if (code !== 200) { status(data.error || "Typing failed", true); return; }
-      if (textBox.value === value) { textBox.value = ""; }
-      if (next) { next(); }
-    });
-  }
-
   function key(name) {
     return function () {
-      sendText(function () {
+      finishTyping(function () {
         api("POST", "/api/input", { type: "key", key: name }, function (code, data) {
           // Tab may land in a password field: mask the box before it is typed.
           if (code === 200 && data.editable && hasClass("kbd-open")) { openKeyboard(data.password, false); }
@@ -340,16 +382,19 @@
     };
   }
 
-  $("send").onclick = function () { sendText(null); };
+  $("send").onclick = function () { finishTyping(closeKeyboard); };
   $("enter").onclick = key("Enter");
   $("tab").onclick = key("Tab");
   $("backspace").onclick = key("Backspace");
-  $("kbdClose").onclick = closeKeyboard;
+  $("kbdClose").onclick = function () { finishTyping(closeKeyboard); };
   $("keys").onclick = function () {
-    if (hasClass("kbd-open")) { closeKeyboard(); } else { openKeyboard(false, true); }
+    if (hasClass("kbd-open")) { finishTyping(closeKeyboard); } else { openKeyboard(false, true); }
   };
+  textBox.addEventListener("input", syncTyping, false);
+  // Return on the iOS keyboard is Enter in the page (search, log in).
+  var returnKey = key("Enter");
   textBox.onkeydown = function (e) {
-    if ((e.keyCode || e.which) === 13) { e.preventDefault(); sendText(null); }
+    if ((e.keyCode || e.which) === 13) { e.preventDefault(); returnKey(); }
   };
 
   // ---- toolbar -----------------------------------------------------------
@@ -389,6 +434,7 @@
   $("back").onclick = history("back");
   $("forward").onclick = history("forward");
   $("reload").onclick = history("reload");
+
   bookmarks.onchange = function () {
     if (bookmarks.value) { navigate(bookmarks.value); }
     bookmarks.value = "";

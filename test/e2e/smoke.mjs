@@ -56,6 +56,13 @@ async function waitForFrameSize(width) {
     return img && img.naturalWidth === w;
   }, width, { timeout: 15000 });
 }
+async function waitFor(check, what, timeout = 10000) {
+  const end = Date.now() + timeout;
+  while (!(await check())) {
+    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
 
 try {
   await step("security: no token → 401, health open", async () => {
@@ -111,10 +118,16 @@ try {
     await page.touchscreen.tap(100, 44 + 30);
     await page.waitForFunction(() => / kbd-open /.test(` ${document.body.className} `), null, { timeout: 10000 });
     assert.equal(await page.$eval("#text", (el) => el.type), "text");
+    // Live: arrives without Send, and edits in the box are mirrored.
+    const remoteUser = () => remotePage().$eval("#user", (el) => el.value);
     await page.fill("#text", "user");
+    await waitFor(async () => (await remoteUser()) === "user", "remote field shows 'user'");
+    await page.fill("#text", "usr");
+    await waitFor(async () => (await remoteUser()) === "usr", "remote field shows 'usr'");
     await page.click("#tab");
     await page.waitForFunction(() => document.getElementById("text").type === "password", null, { timeout: 10000 });
-    assert.equal(await remotePage().$eval("#user", (el) => el.value), "user");
+    assert.equal(await page.$eval("#text", (el) => el.value), "");
+    assert.equal(await remoteUser(), "usr");
   });
 
   await step("swipe scrolls the inner container under the finger", async () => {
