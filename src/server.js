@@ -36,9 +36,41 @@ function digest(value) {
   return createHash("sha256").update(String(value)).digest();
 }
 
+const MAX_ICON = 512 * 1024;
+
+// Bookmark icons are read once at startup, checked to really be PNG/JPEG, and
+// served from memory under a numbered path. A missing or broken icon stops
+// the start, like any other configuration error.
+export function loadBookmarkIcons(bookmarks, dir) {
+  const icons = new Map();
+  bookmarks.forEach((b, i) => {
+    if (!b.icon) return;
+    const file = path.join(dir, b.icon);
+    let body;
+    try {
+      if (statSync(file).size > MAX_ICON) throw new Error(`larger than ${MAX_ICON / 1024} KB`);
+      body = readFileSync(file);
+    } catch (err) {
+      throw new Error(`bookmark icon ${file}: ${err.code === "ENOENT" ? "file not found" : err.message}`);
+    }
+    const png = body.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    const jpeg = body.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+    if (!png && !jpeg) throw new Error(`bookmark icon ${file} is not a PNG or JPEG image`);
+    icons.set(`/bookmark-icons/${i}`, { body, type: png ? "image/png" : "image/jpeg" });
+  });
+  return icons;
+}
+
 export function createServer(config, manager) {
   const files = loadStatic(PUBLIC_DIR);
   files.set("/", files.get("/index.html"));
+  const icons = loadBookmarkIcons(config.bookmarks, config.iconsDir);
+  for (const [key, icon] of icons) files.set(key, icon);
+  const bookmarks = config.bookmarks.map((b, i) => ({
+    name: b.name,
+    url: b.url,
+    icon: icons.has(`/bookmark-icons/${i}`) ? `/bookmark-icons/${i}` : "",
+  }));
   const tokenDigest = config.token ? digest(config.token) : null;
 
   const tokenOk = (candidate) =>
@@ -118,7 +150,7 @@ export function createServer(config, manager) {
   }
 
   const routes = {
-    "GET /api/config": async () => ({ bookmarks: config.bookmarks }),
+    "GET /api/config": async () => ({ bookmarks, bookmarkView: config.bookmarkView }),
     "POST /api/session": async (body) => manager.open(device(body.device), parseViewport(body), body.url),
     "GET /api/state": async (_body, url) => manager.describe(await manager.use(device(url.searchParams.get("device")))),
     "POST /api/input": async (body) => {
@@ -190,16 +222,16 @@ export function createServer(config, manager) {
 
 // Started directly (not imported by tests).
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  let config;
+  let config, manager, server;
   try {
     config = loadConfig();
+    if (!config.token) console.warn("WARNING: running WITHOUT a token. Anyone who can reach this port can use it.");
+    manager = new SessionManager(config);
+    server = createServer(config, manager);
   } catch (err) {
     console.error(`Configuration error: ${err.message}`);
     process.exit(1);
   }
-  if (!config.token) console.warn("WARNING: running WITHOUT a token. Anyone who can reach this port can use it.");
-  const manager = new SessionManager(config);
-  const server = createServer(config, manager);
   server.listen(config.port, "0.0.0.0", () => {
     console.log(`oldslate gateway on http://0.0.0.0:${config.port}`);
   });

@@ -20,6 +20,7 @@ and [Browservice](https://github.com/ttalvitie/browservice).|
   (Home Assistant dashboards). Tapping a text field opens a typing box, in password mode for password
   fields, including fields inside shadow DOM, which Home Assistant uses for its login. Typing is live,
   so search fields that filter as you type (Mealie, for example) do so here too.
+- **Bookmarks** as a list or as large tiles with your own icons.
 - **Stays logged in.** Cookies and local storage are saved per device on the server, so a session that
   was closed while the iPad slept comes back logged in.
 - **Light on an old iPad and a Raspberry Pi.** Frames are long-polled: a new image is sent only when
@@ -64,8 +65,8 @@ Launched from the home screen it runs full screen, without Safari's bars.
 | Swipe | Scrolls the area under your finger. |
 | Tap a text field | Opens the typing box at the top. Tap the box and type: every letter goes straight to the page, so search fields filter as you type. **Done** closes the box. |
 | **Enter** / **Tab** / **Delete** | Press that key in the page (Return on the iPad keyboard is Enter). Login: tap user field, type, **Tab**, type password, **Enter**. |
-| Long press | Menu: **Keyboard**, **Restart browser** (for a page that has locked up; logins are kept). |
-| ★ | Your bookmarks. |
+| Long press | Menu: **Bookmarks**, **Keyboard**, **Restart browser** (for a page that has locked up; logins are kept). |
+| ★ | Your bookmarks. Only shown when `BOOKMARKS` is set. |
 | **Full** / ≡ | Hide / show the toolbar. The page is re-rendered to the new height. |
 
 iOS only raises its keyboard for a field the user tapped, which is why the typing box needs its own tap.
@@ -77,7 +78,8 @@ Set in `.env` (read by `docker-compose.yml`).
 | Variable | Default | |
 |---|---|---|
 | `OLDSLATE_TOKEN` | — | **Required**, at least 16 characters. |
-| `BOOKMARKS` | — | `Name=URL, Name=URL`. The first is the start page on a new device. |
+| `BOOKMARKS` | — | `Name=URL, Name=URL\|icon.png`. Shown in this order; the first is the start page on a new device. The icon after `\|` is optional, see below. |
+| `BOOKMARK_VIEW` | `list` | `list`: a list under ★. `tiles`: large square tiles (112 px, a bit more than a thumb) across the top of the screen. |
 | `MAX_SESSIONS` | `4` | Open browser sessions (one per device). When full, a session idle for 2+ minutes is closed. |
 | `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
 | `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 70 → 60 gives roughly 150 → 130 → 115 KB per frame; try 70 if scrolling feels slow. |
@@ -85,6 +87,17 @@ Set in `.env` (read by `docker-compose.yml`).
 | `CHROMIUM_SANDBOX` | `1` | `0` turns Chromium's sandbox off. Only if it cannot start on your host; see [Security](#security). |
 | `BROWSER_LOCALE` | `de-DE` | Language the remote browser asks sites for. |
 | `TZ` | `Europe/Berlin` | Time zone of the remote browser. |
+
+**Bookmark icons.** Put PNG or JPEG files (up to 512 KB, square looks best, e.g. 128×128) into the
+`bookmark-icons/` folder of the checkout and add the file name after the URL:
+
+```
+BOOKMARKS=Home Assistant=http://ha.lan:8123|ha.png, Mealie=http://mealie.lan:9000|mealie.png, Router=http://192.168.1.1
+```
+
+Only plain file names are allowed, no paths. A bookmark without an icon shows its initial. Icons are
+read once at start, so run `docker compose restart` after changing them. A missing or invalid icon
+stops the gateway with an error in the log. Folder contents are git-ignored.
 
 Running without a token needs `OLDSLATE_INSECURE_NO_TOKEN=1` and is only sensible on a network you fully trust.
 

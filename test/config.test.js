@@ -19,6 +19,12 @@ describe("loadConfig", () => {
     assert.equal(c.port, 8787);
     assert.equal(c.jpegQuality, 80);
     assert.equal(c.ignoreHttpsErrors, false);
+    assert.equal(c.bookmarkView, "list");
+  });
+
+  it("accepts only known bookmark views", () => {
+    assert.equal(loadConfig({ OLDSLATE_TOKEN: token, BOOKMARK_VIEW: "tiles" }).bookmarkView, "tiles");
+    assert.throws(() => loadConfig({ OLDSLATE_TOKEN: token, BOOKMARK_VIEW: "grid" }), /BOOKMARK_VIEW/);
   });
 
   it("rejects out-of-range numbers", () => {
@@ -37,6 +43,21 @@ describe("parseBookmarks", () => {
 
   it("keeps = inside the URL", () => {
     assert.equal(parseBookmarks("Search=https://x.org/?q=a")[0].url, "https://x.org/?q=a");
+  });
+
+  it("takes an icon file name after |", () => {
+    assert.deepEqual(parseBookmarks("HA=http://ha.lan:8123|home-assistant.png, Mealie=http://m.lan | mealie.JPG"), [
+      { name: "HA", url: "http://ha.lan:8123", icon: "home-assistant.png" },
+      { name: "Mealie", url: "http://m.lan", icon: "mealie.JPG" },
+    ]);
+  });
+
+  it("refuses icon paths and other file types", () => {
+    assert.throws(() => parseBookmarks("HA=http://ha.lan|../../etc/passwd.png"), /icon/);
+    assert.throws(() => parseBookmarks("HA=http://ha.lan|sub/ha.png"), /icon/);
+    assert.throws(() => parseBookmarks("HA=http://ha.lan|.hidden.png"), /icon/);
+    assert.throws(() => parseBookmarks("HA=http://ha.lan|ha.svg"), /icon/);
+    assert.throws(() => parseBookmarks("HA=http://ha.lan|"), /icon/);
   });
 
   it("rejects non-http URLs and malformed entries", () => {

@@ -20,7 +20,7 @@
     <button id="forward" type="button" title="Forward">&#8250;</button>
     <button id="reload" type="button" title="Reload">&#8635;</button>
     <input id="address" type="url" placeholder="Address" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false">
-    <select id="bookmarks"><option value="">&#9733;</option></select>
+    <button id="marksBtn" type="button" title="Bookmarks">&#9733;</button>
     <button id="keys" type="button" title="Keyboard">Keys</button>
     <button id="hide" type="button" title="Full screen">Full</button>
   </div>
@@ -40,10 +40,15 @@
   <button id="show" type="button" title="Show toolbar">&#8801;</button>
   <div id="menuShade">
     <div id="menu">
+      <button id="menuMarks" type="button">Bookmarks</button>
       <button id="menuKeys" type="button">Keyboard</button>
       <button id="menuRestart" type="button" class="danger">Restart browser</button>
       <button id="menuCancel" type="button">Cancel</button>
     </div>
+  </div>
+  <!-- Bookmarks: a list under the star, or a grid of tiles across the top. -->
+  <div id="marksShade">
+    <div id="marks"></div>
   </div>
   <script src="app.js"></script>
 </body>

@@ -5,10 +5,10 @@
   "use strict";
 
   var $ = function (id) { return document.getElementById(id); };
-  var bar = $("bar"), stage = $("stage"), address = $("address"), bookmarks = $("bookmarks");
+  var bar = $("bar"), stage = $("stage"), address = $("address");
   var frames = [$("frameA"), $("frameB")], live = 0;
   var statusEl = $("status"), textBox = $("text");
-  var menuShade = $("menuShade"), menu = $("menu");
+  var menuShade = $("menuShade"), menu = $("menu"), marksShade = $("marksShade"), marks = $("marks");
 
   var osMatch = /(?:CPU|iPhone) OS (\d+)_/.exec(navigator.userAgent);
   var oldDevice = osMatch && parseInt(osMatch[1], 10) < 12;
@@ -435,10 +435,53 @@
   $("forward").onclick = history("forward");
   $("reload").onclick = history("reload");
 
-  bookmarks.onchange = function () {
-    if (bookmarks.value) { navigate(bookmarks.value); }
-    bookmarks.value = "";
-  };
+  // ---- bookmarks ---------------------------------------------------------
+  // Only shown when some are configured. BOOKMARK_VIEW picks a list under
+  // the star or a grid of tiles across the top; both keep the given order.
+
+  function openMarks() { marksShade.className = "on"; }
+  function closeMarks() { marksShade.className = ""; }
+
+  function buildMarks(list, view) {
+    if (!list.length) { return; }
+    setClass("has-marks", true);
+    marks.className = view === "tiles" ? "tiles" : "list";
+    for (var i = 0; i < list.length; i++) {
+      var m = list[i], b = document.createElement("button"), img = null;
+      b.type = "button";
+      if (m.icon) {
+        img = document.createElement("img");
+        img.src = m.icon;
+        img.alt = "";
+      }
+      if (view === "tiles") {
+        var icon = document.createElement("span"), label = document.createElement("span");
+        icon.className = "icon";
+        if (img) {
+          icon.appendChild(img);
+        } else {
+          var letter = document.createElement("span");
+          letter.className = "letter";
+          letter.textContent = m.name.charAt(0).toUpperCase();
+          icon.appendChild(letter);
+        }
+        label.className = "label";
+        label.textContent = m.name;
+        b.appendChild(icon);
+        b.appendChild(label);
+      } else {
+        if (img) { b.appendChild(img); }
+        b.appendChild(document.createTextNode(m.name));
+      }
+      b.onclick = (function (url) {
+        return function () { closeMarks(); navigate(url); };
+      })(m.url);
+      marks.appendChild(b);
+    }
+  }
+
+  marksShade.onclick = function (e) { if (e.target === marksShade) { closeMarks(); } };
+  $("marksBtn").onclick = openMarks;
 
   function setBar(visible) {
     setClass("bar-hidden", !visible);
@@ -459,6 +502,7 @@
 
   menuShade.onclick = function (e) { if (e.target === menuShade) { closeMenu(); } };
   $("menuCancel").onclick = closeMenu;
+  $("menuMarks").onclick = function () { closeMenu(); openMarks(); };
   $("menuKeys").onclick = function () { closeMenu(); openKeyboard(false, true); };
   $("menuRestart").onclick = function () {
     closeMenu();
@@ -476,12 +520,7 @@
 
   api("GET", "/api/config", null, function (code, data) {
     var list = (code === 200 && data.bookmarks) || [];
-    for (var i = 0; i < list.length; i++) {
-      var opt = document.createElement("option");
-      opt.value = list[i].url;
-      opt.textContent = list[i].name;
-      bookmarks.appendChild(opt);
-    }
+    buildMarks(list, data.bookmarkView);
     var start = store("lastUrl") || (list[0] && list[0].url) || "";
     if (!start) { status("Enter an address above.", false, true); }
     openSession(start);

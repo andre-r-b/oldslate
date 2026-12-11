@@ -23,6 +23,7 @@ services:
       # Required. Generate with: openssl rand -hex 16
       OLDSLATE_TOKEN: "${OLDSLATE_TOKEN:?Set OLDSLATE_TOKEN in .env (see .env.example)}"
       BOOKMARKS: "${BOOKMARKS:-}"
+      BOOKMARK_VIEW: "${BOOKMARK_VIEW:-list}"
       MAX_SESSIONS: "${MAX_SESSIONS:-4}"
       SESSION_IDLE_MS: "${SESSION_IDLE_MS:-1800000}"
       JPEG_QUALITY: "${JPEG_QUALITY:-80}"
@@ -32,6 +33,8 @@ services:
       TZ: "${TZ:-Europe/Berlin}"
     volumes:
       - oldslate-data:/data
+      # Bookmark icons, read once at start (restart after changing them).
+      - ./bookmark-icons:/app/bookmark-icons:ro
 
 volumes:
   oldslate-data:

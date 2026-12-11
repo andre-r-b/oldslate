@@ -1,7 +1,7 @@
 // End-to-end check: a simulated iPad 2 drives a real gateway against a local
 // fixture page. Run: npm run e2e
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +22,14 @@ const fixture = http.createServer((_req, res) => { res.setHeader("Content-Type",
 const fixtureUrl = `http://127.0.0.1:${await listen(fixture)}/`;
 
 const dataDir = await mkdtemp(path.join(os.tmpdir(), "oldslate-e2e-"));
-const config = loadConfig({ OLDSLATE_TOKEN: TOKEN, DATA_DIR: dataDir });
+await copyFile(path.join(here, "..", "..", "public", "icons", "icon-76.png"), path.join(dataDir, "fixture.png"));
+const config = loadConfig({
+  OLDSLATE_TOKEN: TOKEN,
+  DATA_DIR: dataDir,
+  BOOKMARK_ICONS_DIR: dataDir,
+  BOOKMARK_VIEW: "tiles",
+  BOOKMARKS: `Fixture=${fixtureUrl}|fixture.png, Other=${fixtureUrl}?other`,
+});
 const manager = new SessionManager(config);
 const gateway = createServer(config, manager);
 const gw = `http://127.0.0.1:${await listen(gateway)}`;
@@ -97,6 +104,21 @@ try {
     assert.equal(f.natH, f.h, "displayed height equals rendered height");
     assert.equal(f.natW, f.stageW);
     assert.equal(f.natH, f.stageH);
+  });
+
+  await step("bookmark tiles: icon or initial, in order, tap navigates", async () => {
+    await page.click("#marksBtn");
+    const tiles = await page.$$eval("#marks.tiles button", (els) => els.map((b) => ({
+      label: b.querySelector(".label").textContent,
+      icon: b.querySelector("img") ? b.querySelector("img").naturalWidth : 0,
+      letter: b.querySelector(".letter") ? b.querySelector(".letter").textContent : "",
+    })));
+    assert.deepEqual(tiles, [{ label: "Fixture", icon: 76, letter: "" }, { label: "Other", icon: 0, letter: "O" }]);
+    const box = await page.$eval("#marks.tiles button", (b) => [b.offsetWidth, b.offsetHeight]);
+    assert.deepEqual(box, [112, 112]);
+    await page.tap("#marks.tiles button:nth-child(2)");
+    await remotePage().waitForURL(/\?other$/, { timeout: 10000 });
+    assert.equal(await page.$eval("#marksShade", (el) => el.className), "");
   });
 
   await step("tap into a shadow-DOM password field opens the keyboard in password mode", async () => {

@@ -21,7 +21,11 @@ export function isHttpUrl(value) {
   }
 }
 
-// "Home Assistant=http://ha.lan:8123, Mealie=http://mealie.lan:9000"
+// Icon files are named, not pathed: they must sit directly in the icons
+// folder, so a bookmark cannot point the gateway at any other file.
+const ICON_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*\.(png|jpe?g)$/i;
+
+// "Home Assistant=http://ha.lan:8123|ha.png, Mealie=http://mealie.lan:9000"
 export function parseBookmarks(raw) {
   if (!raw) return [];
   return String(raw)
@@ -32,10 +36,26 @@ export function parseBookmarks(raw) {
       const eq = entry.indexOf("=");
       if (eq < 1) throw new Error(`BOOKMARKS entry "${entry}" must look like Name=http://host`);
       const name = entry.slice(0, eq).trim();
-      const url = entry.slice(eq + 1).trim();
+      let url = entry.slice(eq + 1).trim();
+      let icon = "";
+      const bar = url.lastIndexOf("|");
+      if (bar !== -1) {
+        icon = url.slice(bar + 1).trim();
+        url = url.slice(0, bar).trim();
+        if (!ICON_NAME.test(icon)) {
+          throw new Error(`BOOKMARKS entry "${name}": icon must be a .png or .jpg file name in the icons folder, got "${icon}"`);
+        }
+      }
       if (!isHttpUrl(url)) throw new Error(`BOOKMARKS entry "${name}" needs an http(s) URL`);
-      return { name, url };
+      return icon ? { name, url, icon } : { name, url };
     });
+}
+
+function oneOf(env, name, values) {
+  const raw = env[name];
+  if (raw === undefined || raw === "") return values[0];
+  if (!values.includes(raw)) throw new Error(`${name} must be one of: ${values.join(", ")}`);
+  return raw;
 }
 
 export function loadConfig(env = process.env) {
@@ -52,6 +72,8 @@ export function loadConfig(env = process.env) {
     token: insecure ? "" : token,
     dataDir: env.DATA_DIR || "./data",
     bookmarks: parseBookmarks(env.BOOKMARKS),
+    bookmarkView: oneOf(env, "BOOKMARK_VIEW", ["list", "tiles"]),
+    iconsDir: env.BOOKMARK_ICONS_DIR || "./bookmark-icons",
     maxSessions: int(env, "MAX_SESSIONS", 4, 1, 50),
     idleMs: int(env, "SESSION_IDLE_MS", 30 * 60 * 1000, 10 * 1000, 7 * 24 * 3600 * 1000),
     jpegQuality: int(env, "JPEG_QUALITY", 80, 30, 100),
