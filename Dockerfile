@@ -1,7 +1,7 @@
 # The base image ships the browsers for one exact Playwright release, so this
 # tag MUST match the playwright version in package.json / package-lock.json.
 # The check after npm ci fails the build if they disagree.
-FROM mcr.microsoft.com/playwright:v1.63.0-noble
+FROM mcr.microsoft.com/playwright:v1.66.0-noble
 
 WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
