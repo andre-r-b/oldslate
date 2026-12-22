@@ -1,0 +1,49 @@
+# Frame pipeline
+
+**Scope**: how the page gets from Chromium to the iPad: screencast, long-poll, acknowledgement, pacing,
+encoding pauses. Code: `src/sessions.js` (server), the frame loop in `public/app.js` (client),
+`tools/bench-scroll.mjs` (benchmark).
+
+**Related**: [Entry point](../../AGENTS.md) · [Client](client.md) · [README, Features](../../README.md#features)
+
+## Rules and decisions
+
+- **Render 1:1 at the client's viewport.** The client sends `innerWidth`/`innerHeight` minus the
+  toolbar, again on rotation and when the toolbar is hidden; the session resizes to it, and the `<img>`
+  is never scaled. Scaling a fixed-size stream (e.g. 1024×768 shown at 75 % in portrait) is what makes
+  remote text blurry. `dpr` 2 for retina iPads; a dpr change needs a new browser context.
+- **Long-poll.** `GET /api/frame` answers as soon as there is a frame the client has not had, otherwise
+  after `FRAME_WAIT_MS` (8 s) with the current one, so the client loop never stalls. One client per
+  device, so the session remembers what it served (`seq`/`servedSeq`).
+- **Acknowledge screencast frames when served, not when received.** Chromium only renders the next
+  frame after an ack, so it encodes only what the iPad fetches. Measured: 16 fps encoded vs. 5.8
+  delivered before, equal after; about 60 % less JPEG work on a Raspberry Pi.
+- **`--disable-smooth-scrolling`**: one wheel step is one frame, not an animation the iPad never sees.
+- **Client pacing**: no pause between frames while the user touched the page in the last 1.5 s, 120 ms
+  when idle on old iOS (30 ms otherwise). Doubled delivered fps while scrolling (5.8 → 12.5 in the
+  benchmark). Double-buffered: the next frame loads hidden, then swaps in.
+- **Scrolling** = `mouse.move` to the finger, then `mouse.wheel`, so inner scroll containers scroll. One
+  scroll request in flight; movement meanwhile accumulates.
+- **Encoding stops** 20 s after the last frame request (iPad asleep or app closed) and restarts on the
+  next request. Sessions close after `SESSION_IDLE_MS`.
+
+## Numbers
+
+- Frame size on a text-heavy 768×960 page: about 150 KB at `JPEG_QUALITY` 80, 130 KB at 70, 115 KB at 60.
+- Raspberry Pi CM4 (4 cores): about 2 % CPU idle, 45–50 % peaks while loading or scrolling, about 15 %
+  steady while a live dashboard keeps changing.
+
+## Known limitation (accepted)
+
+A client fetching slowly (about 1 frame/s) can miss the **final state of a short burst** of changes
+(e.g. a 200 ms animation, then still): Chromium drops damage while frames are unacked and does not
+re-render after the ack, so the iPad keeps an intermediate frame until the page changes again. A single
+change always arrives; acking every outstanding frame does not help. Possible fix if it ever matters:
+after a saturated period, take one `page.screenshot` when no frame follows the ack within ~300 ms.
+Left as is on purpose; do not add a failing test for it.
+
+## Open idea
+
+An **idle frame-rate cap** (e.g. 1 fps a few seconds after the last touch) would cut the steady load of
+a live dashboard without changing scrolling. Only worth it if measurements show the load matters
+([ROADMAP](../../ROADMAP.md)).
