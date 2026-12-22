@@ -32,8 +32,8 @@ is tested automatically.
 - [x] **Install without cloning**: `docker-compose.yml` uses the published image (`OLDSLATE_VERSION`
       picks the tag, default `edge`); the README fetches it, `seccomp-chromium.json` and `.env.example`
       with curl. Building from a checkout moved to `docker-compose.build.yml`.
-- [ ] **SECURITY.md** plus GitHub's private vulnerability reporting (currently off). Short: what is in
-      scope given the threat model, how to report.
+- [x] **SECURITY.md** plus GitHub's private vulnerability reporting: how to report, supported versions,
+      scope given the threat model.
 - [ ] **First release** `v0.1.0-beta.1` with notes (the README already covers updating). Once its image
       exists, switch the default in `docker-compose.yml` and `.env.example` from `edge` to `latest`, and
       the "Until the first release" sentence in the README.
