@@ -10,23 +10,22 @@ Last reviewed: 2026-12-22.
 
 Feature-complete for daily use on an iPad 2 (sharp 1:1 rendering, touch, live typing, saved logins,
 bookmarks and tiles). Hardened container with Chromium's sandbox, Dependabot keeps Playwright current.
-What is missing is mostly around it: no CI, no ready-made image, no release, and the setup has only
-been run on one arm64 host.
+What is missing is mostly around it: no ready-made image and no release yet; CI tests every change,
+including the container and its sandbox on amd64 and arm64.
 
 ## Next: v0.1.0-beta.1, ready-made images
 
 Goal: someone else can install OldSlate without building it, and every change, including Dependabot's,
 is tested automatically.
 
-- [ ] **CI on every push and pull request** (GitHub Actions): `npm test`, `npm run e2e`.
-- [ ] **Docker build plus a start test in CI**, on amd64 and arm64 (GitHub's native arm64 runners, no
-      QEMU): start the container with `seccomp-chromium.json`, render a page, and assert the sandbox is
-      active. Turn the ad-hoc check used so far into `tools/check-sandbox.mjs`. This also closes
-      "sandbox verified on amd64", which has not been done yet.
-- [ ] **Dependabot PRs get a test result.** Then a Playwright bump can be merged when it is green,
-      instead of testing locally. Check whether Dependabot can now group the npm and Docker updates
-      into one PR (multi-ecosystem groups); if not, CI at least fails the mismatched pair.
-- [ ] **Pin actions to commit SHAs**, and add `github-actions` to `dependabot.yml` so they stay current.
+- [x] **CI on every push and pull request** (GitHub Actions): `npm test`, `npm run e2e`, ES5 check.
+- [x] **Docker build plus a start test in CI**, on amd64 and arm64 (native runners): builds with
+      `seccomp-chromium.json`, renders a page and asserts the sandbox is active
+      (`tools/container-smoke.mjs`, `tools/check-sandbox.mjs`). Sandbox verified on amd64 this way.
+- [ ] **Dependabot PRs get a test result** (done: CI runs on them). Still open: check whether Dependabot
+      can group the npm and Docker updates into one PR (multi-ecosystem groups); until then each of the
+      pair fails the container job alone, see README, Development.
+- [x] **Pin actions to commit SHAs**, and `github-actions` in `dependabot.yml` keeps them current.
 - [ ] **Publish multi-arch images to GHCR** (`ghcr.io/andre-r-b/oldslate`): `edge` from `main`,
       version tags from git tags, `latest` only for non-beta releases.
 - [ ] **Install without cloning**: a compose example that uses the image. It still needs

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit and e2e tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26 # same major as the Playwright base image
+          cache: npm
+      # Ubuntu 23.10+ blocks unprivileged user namespaces, which Chromium's
+      # sandbox needs (it is on by default, in the tests too).
+      - name: Allow user namespaces for Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Client stays ES5
+        run: node tools/check-es5.mjs
+      - run: npm test
+      - run: npm run e2e
+
+  container:
+    name: Container (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Random token for this run
+        run: echo "OLDSLATE_TOKEN=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+      - name: Allow user namespaces for Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # Builds with the real docker-compose.yml (seccomp profile, dropped
+      # capabilities). The build also fails if the base image and the npm
+      # package disagree on the Playwright version.
+      - run: docker compose up -d --build
+      - name: Open a page and check Chromium's sandbox
+        run: node tools/container-smoke.mjs
+      - name: Container logs
+        if: always()
+        run: docker compose logs
+      - run: docker compose down -v
+        if: always()
