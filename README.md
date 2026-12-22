@@ -59,9 +59,9 @@ Logs: `docker compose logs -f`.
 the `oldslate-data` volume and `.env`. Fetch `docker-compose.yml` and `seccomp-chromium.json` again
 when the release notes say so.
 
-**Versions:** `OLDSLATE_VERSION` in `.env` picks the image tag: `latest` for the newest release, `edge`
+**Versions:** `OLDSLATE_VERSION` in `.env` picks the image tag: `latest` (default) for the newest release, `edge`
 for every change on `main` (each passes the full test suite before it is published), or a release such
-as `0.1.0-beta.1` to stay on it. Until the first release, the default is `edge`.
+as `0.1.0-beta.1` to stay on it.
 
 ## On the iPad
 
