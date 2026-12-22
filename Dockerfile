@@ -3,6 +3,11 @@
 # The check after npm ci fails the build if they disagree.
 FROM mcr.microsoft.com/playwright:v1.66.1-noble
 
+# Links the published image (ghcr.io) to this repository.
+LABEL org.opencontainers.image.source="https://github.com/andre-r-b/oldslate" \
+      org.opencontainers.image.description="Remote-browser gateway that keeps old iPads (iOS 9) useful for modern web apps" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+
 WORKDIR /app
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 \
     NODE_ENV=production

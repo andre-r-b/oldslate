@@ -10,8 +10,8 @@ Last reviewed: 2026-12-22.
 
 Feature-complete for daily use on an iPad 2 (sharp 1:1 rendering, touch, live typing, saved logins,
 bookmarks and tiles). Hardened container with Chromium's sandbox, Dependabot keeps Playwright current.
-What is missing is mostly around it: no ready-made image and no release yet; CI tests every change,
-including the container and its sandbox on amd64 and arm64.
+What is missing is mostly around it: no release yet, and the install still builds locally; CI tests every change,
+including the container and its sandbox on amd64 and arm64, and publishes images to GHCR.
 
 ## Next: v0.1.0-beta.1, ready-made images
 
@@ -26,8 +26,9 @@ is tested automatically.
       can group the npm and Docker updates into one PR (multi-ecosystem groups); until then each of the
       pair fails the container job alone, see README, Development.
 - [x] **Pin actions to commit SHAs**, and `github-actions` in `dependabot.yml` keeps them current.
-- [ ] **Publish multi-arch images to GHCR** (`ghcr.io/andre-r-b/oldslate`): `edge` from `main`,
-      version tags from git tags, `latest` only for non-beta releases.
+- [x] **Publish multi-arch images to GHCR** (`ghcr.io/andre-r-b/oldslate`): `edge` from `main`,
+      version tags from git tags, `latest` only for non-beta releases, `sha-<commit>` for every build.
+      Each architecture is smoke-tested before it is pushed; the package is public.
 - [ ] **Install without cloning**: a compose example that uses the image. It still needs
       `seccomp-chromium.json` next to it (compose reads it from the host), so document fetching both
       files, or keep "clone the repo" as the install path and just skip the build.

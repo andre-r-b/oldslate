@@ -218,6 +218,11 @@ Promises).
 CI (`.github/workflows/ci.yml`) runs the tests, the ES5 check and a container build with the smoke
 test on amd64 and arm64 for every push and pull request.
 
+When everything passes, CI publishes multi-arch images (amd64, arm64) to
+`ghcr.io/andre-r-b/oldslate`: `edge` for every push to `main`, the version (e.g. `0.1.0-beta.1`) for a
+tag `v0.1.0-beta.1`, plus `latest` for tags without a pre-release suffix, and `sha-<commit>` for every
+build. Each architecture is built on its own runner and smoke-tested before it is pushed.
+
 Dependabot (`.github/dependabot.yml`) checks daily and opens pull requests for Playwright. A
 Playwright release comes as two of them, the npm package and the Docker base image tag, because the
 image ships the browsers for exactly one Playwright version. Each one alone fails CI's container job

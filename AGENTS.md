@@ -29,6 +29,8 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 - CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these on every push and pull
   request, the container part on amd64 and arm64. Its runners are Ubuntu 24.04, which blocks
   unprivileged user namespaces; the workflow lifts that with a sysctl so the sandbox can run.
+  After a push to `main` or a `v*` tag, it builds, smoke-tests and publishes the multi-arch image to
+  GHCR (tags in [README, Development](README.md#development)).
 
 ## Core rules
 
