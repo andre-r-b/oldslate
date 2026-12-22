@@ -10,8 +10,8 @@ Last reviewed: 2026-12-22.
 
 Feature-complete for daily use on an iPad 2 (sharp 1:1 rendering, touch, live typing, saved logins,
 bookmarks and tiles). Hardened container with Chromium's sandbox, Dependabot keeps Playwright current.
-What is missing is mostly around it: no release yet, and the install still builds locally; CI tests every change,
-including the container and its sandbox on amd64 and arm64, and publishes images to GHCR.
+What is missing is mostly around it: no release yet. CI tests every change, including the container
+and its sandbox on amd64 and arm64, and publishes images to GHCR, which the install now uses.
 
 ## Next: v0.1.0-beta.1, ready-made images
 
@@ -27,15 +27,16 @@ is tested automatically.
       pair fails the container job alone, see README, Development.
 - [x] **Pin actions to commit SHAs**, and `github-actions` in `dependabot.yml` keeps them current.
 - [x] **Publish multi-arch images to GHCR** (`ghcr.io/andre-r-b/oldslate`): `edge` from `main`,
-      version tags from git tags, `latest` only for non-beta releases, `sha-<commit>` for every build.
+      version tags from git tags plus `latest` (betas included), `sha-<commit>` for every build.
       Each architecture is smoke-tested before it is pushed; the package is public.
-- [ ] **Install without cloning**: a compose example that uses the image. It still needs
-      `seccomp-chromium.json` next to it (compose reads it from the host), so document fetching both
-      files, or keep "clone the repo" as the install path and just skip the build.
+- [x] **Install without cloning**: `docker-compose.yml` uses the published image (`OLDSLATE_VERSION`
+      picks the tag, default `edge`); the README fetches it, `seccomp-chromium.json` and `.env.example`
+      with curl. Building from a checkout moved to `docker-compose.build.yml`.
 - [ ] **SECURITY.md** plus GitHub's private vulnerability reporting (currently off). Short: what is in
       scope given the threat model, how to report.
-- [ ] **First release** `v0.1.0-beta.1` with notes, and a short "Upgrading" section in the README
-      (`docker compose pull && docker compose up -d`, the volume keeps logins).
+- [ ] **First release** `v0.1.0-beta.1` with notes (the README already covers updating). Once its image
+      exists, switch the default in `docker-compose.yml` and `.env.example` from `edge` to `latest`, and
+      the "Until the first release" sentence in the README.
 
 ## Then: v0.2.0, proven stable
 

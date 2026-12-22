@@ -11,6 +11,10 @@ on:
 permissions:
   contents: read
 
+# Every compose call builds from this checkout, never pulls the published image.
+env:
+  COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -141,8 +145,9 @@ jobs:
           path: digests
       - name: Log in to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      # main -> edge; tag v1.2.3 -> 1.2.3 and latest; tag v1.2.3-beta.1 ->
-      # 1.2.3-beta.1 only; a branch run by hand -> branch-<name>.
+      # main -> edge; tag v1.2.3 or v1.2.3-beta.1 -> that version and latest
+      # (latest = newest release, betas included, while there is no stable
+      # line); a branch run by hand -> branch-<name>.
       # Every build also gets sha-<commit>, to pin or roll back.
       - name: Tags
         id: tags
@@ -151,10 +156,7 @@ jobs:
           tags="sha-${GITHUB_SHA::7}"
           case "$ref" in
             refs/heads/main) tags="$tags edge" ;;
-            refs/tags/v*)
-              version="${ref#refs/tags/v}"
-              tags="$tags $version"
-              case "$version" in *-*) ;; *) tags="$tags latest" ;; esac ;;
+            refs/tags/v*) tags="$tags ${ref#refs/tags/v} latest" ;;
             refs/heads/*) tags="$tags branch-$(echo "${ref#refs/heads/}" | tr -c 'A-Za-z0-9._\n-' '-')" ;;
           esac
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
