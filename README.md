@@ -119,7 +119,7 @@ Running without a token needs `OLDSLATE_INSECURE_NO_TOKEN=1` and is only sensibl
 ## Security
 
 The gateway is a full browser inside your network: whoever can use it can reach everything that browser
-can. It is built accordingly.
+can. It is built accordingly. To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 - **Token required.** The server refuses to start without one. First visit with `?token=` sets an
   `HttpOnly` cookie. Comparison is constant-time.
