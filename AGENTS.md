@@ -22,7 +22,7 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
   `npx playwright install chromium` once per Playwright version.
 - `npm run bench`: frames encoded vs. delivered while scrolling. Run it when touching the frame pipeline.
 - Client syntax: `node tools/check-es5.mjs` (parses `public/app.js`, rejects non-ES5 syntax and APIs).
-- Docker: `OLDSLATE_TOKEN=<16+ chars> docker compose -p oldslatetest up -d --build`, then
+- Docker: `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml OLDSLATE_TOKEN=<16+ chars> docker compose -p oldslatetest up -d --build` (builds this checkout; without `COMPOSE_FILE` compose pulls the published image), then
   `node tools/container-smoke.mjs` (same token in the environment, or `ENV_FILE=<file>`): opens a page,
   fetches a frame, checks the Chromium sandbox inside the container. `docker compose -p oldslatetest
   down -v` afterwards.

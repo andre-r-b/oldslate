@@ -1,0 +1,8 @@
+# Build the image from this checkout instead of pulling it. Use together with
+# docker-compose.yml, e.g. by putting this line into .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml
+# then `docker compose up -d --build`.
+services:
+  oldslate:
+    build: .
+    image: oldslate:local

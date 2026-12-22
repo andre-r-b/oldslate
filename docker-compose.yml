@@ -1,7 +1,10 @@
 services:
   oldslate:
-    build: .
-    image: oldslate
+    # Ready-made image for amd64 and arm64. OLDSLATE_VERSION picks the tag:
+    # latest (newest release), edge (every change on main; the default until
+    # the first release), or a release such as 0.1.0-beta.1. To build from
+    # source instead, add docker-compose.build.yml (see README, Development).
+    image: ghcr.io/andre-r-b/oldslate:${OLDSLATE_VERSION:-edge}
     container_name: oldslate
     # On every interface so the iPad can reach it over the LAN. Do not forward
     # this port to the internet.

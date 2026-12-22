@@ -35,18 +35,33 @@ and [Browservice](https://github.com/ttalvitie/browservice).
 ## Install
 
 Docker Compose, on any 64-bit Linux host (x86-64 or arm64, e.g. Raspberry Pi 4/5, Compute Module 4).
-Each open session uses roughly 150–250 MB of RAM.
+Each open session uses roughly 150–250 MB of RAM. The image is ready-made
+(`ghcr.io/andre-r-b/oldslate`), so nothing is built on the host.
 
 ```bash
-git clone https://github.com/andre-r-b/oldslate.git
-cd oldslate
-cp .env.example .env
+mkdir oldslate && cd oldslate
+base=https://raw.githubusercontent.com/andre-r-b/oldslate/main
+curl -fsSLO "$base/docker-compose.yml" -O "$base/seccomp-chromium.json"
+curl -fsSL "$base/.env.example" -o .env
+mkdir -p bookmark-icons
 sed -i "s/^OLDSLATE_TOKEN=.*/OLDSLATE_TOKEN=$(openssl rand -hex 16)/" .env
 # optional: add your BOOKMARKS to .env
-docker compose up -d --build
+docker compose up -d
 ```
 
-Logs: `docker compose logs -f`. Update: `git pull && docker compose up -d --build`.
+`seccomp-chromium.json` has to sit next to `docker-compose.yml`: it lets Chromium run its sandbox (see
+[Security](#security)). A `git clone` of the repository works the same way, with these files already
+in place.
+
+Logs: `docker compose logs -f`.
+
+**Update:** `docker compose pull && docker compose up -d`. Logins and settings survive: they live in
+the `oldslate-data` volume and `.env`. Fetch `docker-compose.yml` and `seccomp-chromium.json` again
+when the release notes say so.
+
+**Versions:** `OLDSLATE_VERSION` in `.env` picks the image tag: `latest` for the newest release, `edge`
+for every change on `main` (each passes the full test suite before it is published), or a release such
+as `0.1.0-beta.1` to stay on it. Until the first release, the default is `edge`.
 
 ## On the iPad
 
@@ -130,7 +145,7 @@ can. It is built accordingly.
   run without the sandbox with `CHROMIUM_SANDBOX=0` (less isolation). Debian and Raspberry Pi OS need
   neither.
 - **Keep it updated.** Chromium comes with Playwright, so an outdated Playwright means an unpatched
-  browser. Update regularly: `git pull && docker compose up -d --build`.
+  browser. Update regularly: `docker compose pull && docker compose up -d`.
 - **Not encrypted in transit.** iPad ↔ gateway is plain HTTP, so on an untrusted network what you type is
   readable. Keep it on your home network, or put it behind an HTTPS reverse proxy (iOS 9 needs TLS 1.2
   and a certificate it trusts). Never forward the port to the internet.
@@ -215,13 +230,17 @@ node tools/container-smoke.mjs  # against a running container: page, frame, Chro
 `public/app.js` must stay ES5 (no `let`/`const`, arrow functions, template strings, `fetch`,
 Promises).
 
+To run your own changes in Docker, build from the checkout: add
+`COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` to `.env`, then `docker compose up -d
+--build`. The image is then called `oldslate:local` and never pulled.
+
 CI (`.github/workflows/ci.yml`) runs the tests, the ES5 check and a container build with the smoke
 test on amd64 and arm64 for every push and pull request.
 
 When everything passes, CI publishes multi-arch images (amd64, arm64) to
 `ghcr.io/andre-r-b/oldslate`: `edge` for every push to `main`, the version (e.g. `0.1.0-beta.1`) for a
-tag `v0.1.0-beta.1`, plus `latest` for tags without a pre-release suffix, and `sha-<commit>` for every
-build. Each architecture is built on its own runner and smoke-tested before it is pushed.
+tag `v0.1.0-beta.1` together with `latest` (betas included, as there is no stable line yet), and
+`sha-<commit>` for every build. Each architecture is built on its own runner and smoke-tested before it is pushed.
 
 Dependabot (`.github/dependabot.yml`) checks daily and opens pull requests for Playwright. A
 Playwright release comes as two of them, the npm package and the Docker base image tag, because the
