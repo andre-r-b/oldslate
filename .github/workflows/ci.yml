@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
+  # Run by hand on a branch to publish a test image tagged branch-<name>.
   workflow_dispatch:
 
 permissions:
@@ -64,3 +66,109 @@ jobs:
         run: docker compose logs
       - run: docker compose down -v
         if: always()
+
+  # Publishing: only after all tests passed, never for pull requests. Each
+  # architecture is built on its own native runner, smoke-tested again, and
+  # pushed by digest (rebuilt from the same builder cache, so the pushed
+  # layers are the tested ones). The manifest job then puts both under the
+  # public tags.
+  image:
+    name: Image (${{ matrix.arch }})
+    needs: [test, container]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Random token for this run
+        run: echo "OLDSLATE_TOKEN=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+      - name: Allow user namespaces for Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build and smoke-test
+        run: |
+          docker compose build
+          docker compose up -d --no-build
+          node tools/container-smoke.mjs
+      - name: Container logs
+        if: failure()
+        run: docker compose logs
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Push by digest
+        run: |
+          docker buildx build --platform "linux/${{ matrix.arch }}" \
+            --label "org.opencontainers.image.revision=${{ github.sha }}" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file meta.json .
+          mkdir -p digests
+          digest=$(node -p "require('./meta.json')['containerimage.digest']")
+          touch "digests/${digest#sha256:}"
+          echo "pushed $IMAGE@$digest"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digests/*
+          retention-days: 1
+
+  manifest:
+    name: Publish tags
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          merge-multiple: true
+          path: digests
+      - name: Log in to GHCR
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # main -> edge; tag v1.2.3 -> 1.2.3 and latest; tag v1.2.3-beta.1 ->
+      # 1.2.3-beta.1 only; a branch run by hand -> branch-<name>.
+      # Every build also gets sha-<commit>, to pin or roll back.
+      - name: Tags
+        id: tags
+        run: |
+          ref="${{ github.ref }}"
+          tags="sha-${GITHUB_SHA::7}"
+          case "$ref" in
+            refs/heads/main) tags="$tags edge" ;;
+            refs/tags/v*)
+              version="${ref#refs/tags/v}"
+              tags="$tags $version"
+              case "$version" in *-*) ;; *) tags="$tags latest" ;; esac ;;
+            refs/heads/*) tags="$tags branch-$(echo "${ref#refs/heads/}" | tr -c 'A-Za-z0-9._\n-' '-')" ;;
+          esac
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
+          echo "Tags: $tags"
+      - name: Create the multi-arch tags
+        working-directory: digests
+        run: |
+          args=""
+          for t in ${{ steps.tags.outputs.tags }}; do args="$args -t $IMAGE:$t"; done
+          docker buildx imagetools create $args \
+            --annotation "index:org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
+            --annotation "index:org.opencontainers.image.description=Remote-browser gateway that keeps old iPads (iOS 9) useful for modern web apps" \
+            --annotation "index:org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --annotation "index:org.opencontainers.image.revision=${{ github.sha }}" \
+            $(printf "$IMAGE@sha256:%s " *)
+      - name: Inspect
+        run: docker buildx imagetools inspect "$IMAGE:sha-${GITHUB_SHA::7}"
