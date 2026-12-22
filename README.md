@@ -5,11 +5,11 @@ iPad's Safari as images; taps, swipes and typing go back the other way. Home Ass
 other current web apps work on an iPad 2 with iOS 9.3.5, whose own Safari can no longer render them.
 
 Inspired by remote-browser projects such as [LegacyBrowser](https://github.com/SmugZombie/LegacyBrowser)
-and [Browservice](https://github.com/ttalvitie/browservice).|
+and [Browservice](https://github.com/ttalvitie/browservice).
 
 [Features](#features) · [Install](#install) · [On the iPad](#on-the-ipad) · [Using it](#using-it) ·
-[Configuration](#configuration) · [Security](#security) · [Limits](#limits) · [Development](#development) ·
-[License](#license)
+[Configuration](#configuration) · [Security](#security) · [Limits](#limits) ·
+[Design decisions](#design-decisions) · [Development](#development) · [License](#license)
 
 ## Features
 
@@ -158,6 +158,43 @@ The page runs on the server; the iPad only receives still images of it.
 
 For music or audiobooks, play them on a device with a proper speaker and use the iPad as the remote,
 for example through a Home Assistant media player card.
+
+## Design decisions
+
+Why OldSlate works the way it does. Worth knowing before changing any of it.
+
+**Picture and speed**
+
+- **Rendered 1:1 at the iPad's viewport.** The client reports its exact size (minus the toolbar) and
+  re-reports it on rotation. Scaling a fixed-size stream is what makes remote-browser text blurry.
+- **Frames are long-polled and acknowledged when served.** Chromium only encodes as many frames as the
+  iPad fetches, instead of encoding frames nobody sees. Smooth scrolling is off, so a scroll step costs
+  one frame, and the iPad fetches frames back to back only while you touch the page.
+- **One Chromium, one browser context per device.** Contexts are cheap and keep devices' logins apart;
+  the logins are saved per device so a session closed while the iPad slept comes back logged in.
+
+**Small attack surface**
+
+- **Only images go to the iPad.** No proxy that rewrites pages, no "lite" mode, no native app: the
+  iPad receives the gateway's own files, JSON and JPEGs, never remote HTML. That keeps a malicious page
+  away from the client and keeps the code small (one dependency, Playwright).
+- **Chromium stays patched and sandboxed.** Playwright pins one Chromium build, so Dependabot proposes
+  every Playwright release. Chromium's own sandbox runs inside the container (see [Security](#security)),
+  so a browser exploit does not directly reach the gateway, its token or the saved logins.
+
+**Built for one household on a LAN**
+
+OldSlate assumes everyone who has the token is trusted and that the port is not reachable from the
+internet. Some hardening that would matter on a shared or public service is therefore left out on
+purpose:
+
+- **One shared token, no per-device tokens or rate limits.** Device ids are 128-bit random and never
+  listed, and anyone with the token is trusted anyway. Changing `OLDSLATE_TOKEN` revokes all devices.
+- **No allowlist of reachable hosts.** Reaching services on your network is the point, and such a list
+  is hard to make tight (redirects, sub-resources). Keeping the port off the internet protects better.
+- **Plain HTTP.** Fine on a WPA2 home network; for anything else put it behind an HTTPS reverse proxy.
+- **Not built on purpose:** pinch zoom (it would blur the stream), file uploads and downloads,
+  clipboard, video and sound (see [Limits](#limits)).
 
 ## Development
 
