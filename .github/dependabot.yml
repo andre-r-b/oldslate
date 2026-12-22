@@ -19,3 +19,9 @@ updates:
     directory: /
     schedule:
       interval: daily
+
+  # Workflow actions are pinned to commit SHAs; this keeps the pins current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

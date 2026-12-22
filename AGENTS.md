@@ -21,10 +21,14 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 - `npm run e2e`: a simulated iPad 2 against a real gateway (`test/e2e/smoke.mjs`). Needs
   `npx playwright install chromium` once per Playwright version.
 - `npm run bench`: frames encoded vs. delivered while scrolling. Run it when touching the frame pipeline.
-- Client syntax: parse `public/app.js` with `vm.Script` and grep for non-ES5 tokens (see Core rules).
-- Docker: `OLDSLATE_TOKEN=<16+ chars> docker compose -p oldslatetest up -d --build`, render a page, check
-  the Chromium sandbox is active; `docker compose -p oldslatetest down -v` afterwards.
-- No CI yet ([ROADMAP](ROADMAP.md)): Dependabot pull requests are untested until checked locally.
+- Client syntax: `node tools/check-es5.mjs` (parses `public/app.js`, rejects non-ES5 syntax and APIs).
+- Docker: `OLDSLATE_TOKEN=<16+ chars> docker compose -p oldslatetest up -d --build`, then
+  `node tools/container-smoke.mjs` (same token in the environment, or `ENV_FILE=<file>`): opens a page,
+  fetches a frame, checks the Chromium sandbox inside the container. `docker compose -p oldslatetest
+  down -v` afterwards.
+- CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of these on every push and pull
+  request, the container part on amd64 and arm64. Its runners are Ubuntu 24.04, which blocks
+  unprivileged user namespaces; the workflow lifts that with a sysctl so the sandbox can run.
 
 ## Core rules
 

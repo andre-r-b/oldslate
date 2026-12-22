@@ -125,8 +125,10 @@ can. It is built accordingly.
   namespace and a syscall filter, so a browser exploit does not directly reach the gateway, its token
   or the saved logins. Docker's default seccomp profile forbids the namespaces this needs, so
   `docker-compose.yml` uses `seccomp-chromium.json`: Docker's default plus `clone`, `unshare`, `setns`
-  and `chroot`. No capabilities are added. If Chromium cannot start on your host (some distributions
-  block unprivileged user namespaces), `CHROMIUM_SANDBOX=0` runs without it, with less isolation.
+  and `chroot`. No capabilities are added. Hosts with Ubuntu 23.10 or later block unprivileged user
+  namespaces by default; allow them with `sysctl kernel.apparmor_restrict_unprivileged_userns=0`, or
+  run without the sandbox with `CHROMIUM_SANDBOX=0` (less isolation). Debian and Raspberry Pi OS need
+  neither.
 - **Keep it updated.** Chromium comes with Playwright, so an outdated Playwright means an unpatched
   browser. Update regularly: `git pull && docker compose up -d --build`.
 - **Not encrypted in transit.** iPad ↔ gateway is plain HTTP, so on an untrusted network what you type is
@@ -206,15 +208,21 @@ npm test        # unit tests
 npm run e2e     # simulated iPad 2: 1:1 rendering, rotation, typing, swiping, security headers
 npm run bench   # scrolling: frames encoded vs. delivered, frame size (GAP_MS, JPEG_QUALITY env)
 npm run icons   # regenerate public/icons
+node tools/check-es5.mjs        # the client must stay ES5 for Safari 9
+node tools/container-smoke.mjs  # against a running container: page, frame, Chromium sandbox
 ```
 
 `public/app.js` must stay ES5 (no `let`/`const`, arrow functions, template strings, `fetch`,
 Promises).
 
+CI (`.github/workflows/ci.yml`) runs the tests, the ES5 check and a container build with the smoke
+test on amd64 and arm64 for every push and pull request.
+
 Dependabot (`.github/dependabot.yml`) checks daily and opens pull requests for Playwright. A
-Playwright release comes as two of them, the npm package and the Docker base image tag; merge both,
-since the image ships the browsers for exactly one Playwright version. The Docker build fails if the
-two disagree.
+Playwright release comes as two of them, the npm package and the Docker base image tag, because the
+image ships the browsers for exactly one Playwright version. Each one alone fails CI's container job
+on purpose (the build refuses the mismatch). Merge one, comment `@dependabot rebase` on the other, and
+merge that once CI is green; deploy only after both are in. Or bump both in one commit by hand.
 
 `seccomp-chromium.json` is generated from Docker's default profile
 ([moby/profiles](https://github.com/moby/profiles/blob/main/seccomp/default.json), Apache-2.0):
