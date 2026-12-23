@@ -1,6 +1,6 @@
 {
   "name": "oldslate",
-  "version": "0.1.0-beta.1",
+  "version": "0.1.0-beta.2",
   "private": true,
   "description": "Remote-browser gateway that keeps old iPads (iOS 9) useful for modern web apps",
   "license": "AGPL-3.0-only",
