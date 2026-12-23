@@ -63,6 +63,26 @@ when the release notes say so.
 for every change on `main` (each passes the full test suite before it is published), or a release such
 as `0.1.0-beta.1` to stay on it.
 
+**Backup:** everything worth keeping is `.env`, `bookmark-icons/` and the `oldslate-data` volume (one
+file per device with its logins). The gateway saves all logins when it stops, so stop it first:
+
+```bash
+docker compose stop
+docker run --rm --volumes-from oldslate -v "$PWD":/backup alpine tar czf /backup/oldslate-data.tgz -C /data .
+docker compose start
+```
+
+Restore on the same or a new host (with `docker-compose.yml` and `.env` in place):
+
+```bash
+docker compose create
+docker run --rm --volumes-from oldslate -v "$PWD":/backup alpine tar xzf /backup/oldslate-data.tgz -C /data
+docker compose start
+```
+
+`oldslate-data.tgz` holds session cookies: store it like a password file. Without it, every device just
+has to log in again.
+
 ## On the iPad
 
 1. **Settings → General → Auto-Lock → Never**, if the iPad is a permanent display.
@@ -220,7 +240,7 @@ npm install
 npx playwright install chromium
 OLDSLATE_TOKEN=dev-token-0123456789 npm start   # http://127.0.0.1:8787/?token=dev-token-0123456789
 npm test        # unit tests
-npm run e2e     # simulated iPad 2: 1:1 rendering, rotation, typing, swiping, security headers
+npm run e2e     # simulated iPads: 1:1 rendering, typing, swiping, headers, several devices, saved logins
 npm run bench   # scrolling: frames encoded vs. delivered, frame size (GAP_MS, JPEG_QUALITY env)
 npm run icons   # regenerate public/icons
 node tools/check-es5.mjs        # the client must stay ES5 for Safari 9

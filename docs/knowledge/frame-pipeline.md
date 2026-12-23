@@ -42,8 +42,9 @@ change always arrives; acking every outstanding frame does not help. Possible fi
 after a saturated period, take one `page.screenshot` when no frame follows the ack within ~300 ms.
 Left as is on purpose; do not add a failing test for it.
 
-## Open idea
+## Rejected: idle frame-rate cap
 
-An **idle frame-rate cap** (e.g. 1 fps a few seconds after the last touch) would cut the steady load of
-a live dashboard without changing scrolling. Only worth it if measurements show the load matters
-([ROADMAP](../../ROADMAP.md)).
+Capping to about 1 fps a few seconds after the last touch would cut the steady load of a live dashboard
+(about 15 % on a CM4, acceptable). But a client fetching at that rate is exactly the case of the known
+limitation above: the final state of a short burst can be missed, so a dashboard could show stale
+values. Not worth it ([ROADMAP, Not planned](../../ROADMAP.md#not-planned)).
