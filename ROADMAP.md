@@ -46,8 +46,6 @@ Goal: numbers instead of impressions, and confidence from more than one setup.
 - [ ] **Measure and document a baseline** in the README: RAM per session, CPU idle / dashboard /
       scrolling, touch-to-frame latency, frame size by `JPEG_QUALITY`. Turns "roughly 150–250 MB" into
       hardware advice.
-- [ ] **Idle frame-rate cap** (e.g. 1 fps after a few seconds without touch), if the baseline shows
-      a live dashboard costs noticeable CPU. Scrolling stays as fast as now.
 - [x] **Several clients at once**: two devices, eviction when `MAX_SESSIONS` is full, restore after
       the session was closed (`test/e2e/clients.mjs`). Found and fixed: logins were not saved on
       SIGTERM, so every restart or update lost up to 5 minutes of them.
@@ -83,6 +81,9 @@ revisit only if the threat model or the use changes.
   HTTPS (use a reverse proxy). Single household on a LAN, token holders are trusted.
 - "Forget device" button: log out in the app or delete the device's file in `/data`.
 - Skipping unchanged frames on the 8 s poll timeout: negligible on a LAN, awkward with an `<img>`.
+- **Idle frame-rate cap**: a live dashboard costs about 15 % CPU on a CM4, which is acceptable, and
+  fetching at about 1 frame/s is exactly when the last state of a short change can be missed (see the
+  frame pipeline guide).
 - Video, sound, DRM services, pinch zoom, multitouch gestures, uploads/downloads, clipboard.
 - **PNG mode** and **adaptive JPEG quality**: PNG frames of real pages are larger than JPEG, and a
   fixed `JPEG_QUALITY` already does the job.
