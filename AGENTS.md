@@ -18,7 +18,9 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 ## Checks
 
 - `npm test`: unit tests (`test/*.test.js`, Node's test runner).
-- `npm run e2e`: a simulated iPad 2 against a real gateway (`test/e2e/smoke.mjs`). Needs
+- `npm run e2e`: simulated iPads against a real gateway: one iPad 2 through the UI
+  (`test/e2e/smoke.mjs`), then several devices, eviction, restore and saving on SIGTERM
+  (`test/e2e/clients.mjs`). Needs
   `npx playwright install chromium` once per Playwright version.
 - `npm run bench`: frames encoded vs. delivered while scrolling. Run it when touching the frame pipeline.
 - Client syntax: `node tools/check-es5.mjs` (parses `public/app.js`, rejects non-ES5 syntax and APIs).
@@ -65,7 +67,7 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 | Input validation, new input types or keys | `src/input.js` · `test/input.test.js` |
 | Auth, routes, headers, static files, bookmark icons | `src/server.js` · [README, Security](README.md#security) |
 | Configuration and env vars | `src/config.js` · [README, Configuration](README.md#configuration) |
-| Sessions, saved logins, eviction, restart | `src/sessions.js` · `test/sessions.test.js` |
+| Sessions, saved logins, eviction, restart | `src/sessions.js` · `test/sessions.test.js` · `test/e2e/clients.mjs` |
 | Container, sandbox, seccomp profile, Playwright bump | [README, Security and Development](README.md#development) · `Dockerfile` · `docker-compose.yml` · `tools/make-seccomp.mjs` |
 | What to work on next | [ROADMAP](ROADMAP.md) |
 

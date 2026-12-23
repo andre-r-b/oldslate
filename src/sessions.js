@@ -51,6 +51,11 @@ export class SessionManager {
         .launch({
           chromiumSandbox: this.config.chromiumSandbox,
           args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-smooth-scrolling"],
+          // server.js handles these and saves every device's logins first.
+          // Playwright's own handlers would close Chromium underneath that
+          // save, losing up to SAVE_EVERY_MS of logins on every restart.
+          handleSIGINT: false,
+          handleSIGTERM: false,
         })
         .then((browser) => {
           browser.on("disconnected", () => {

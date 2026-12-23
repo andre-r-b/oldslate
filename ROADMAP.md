@@ -48,8 +48,9 @@ Goal: numbers instead of impressions, and confidence from more than one setup.
       hardware advice.
 - [ ] **Idle frame-rate cap** (e.g. 1 fps after a few seconds without touch), if the baseline shows
       a live dashboard costs noticeable CPU. Scrolling stays as fast as now.
-- [ ] **Several clients at once**: two devices, eviction when `MAX_SESSIONS` is full, restore after
-      the session was closed.
+- [x] **Several clients at once**: two devices, eviction when `MAX_SESSIONS` is full, restore after
+      the session was closed (`test/e2e/clients.mjs`). Found and fixed: logins were not saved on
+      SIGTERM, so every restart or update lost up to 5 minutes of them.
 - [ ] **Backup and restore** in the README: it is one volume (`/data`), and the files hold session
       cookies.
 - [ ] **Test on a second host**, ideally amd64 (Unraid, Proxmox VM or NAS), from the GHCR image.

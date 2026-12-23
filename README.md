@@ -220,7 +220,7 @@ npm install
 npx playwright install chromium
 OLDSLATE_TOKEN=dev-token-0123456789 npm start   # http://127.0.0.1:8787/?token=dev-token-0123456789
 npm test        # unit tests
-npm run e2e     # simulated iPad 2: 1:1 rendering, rotation, typing, swiping, security headers
+npm run e2e     # simulated iPads: 1:1 rendering, typing, swiping, headers, several devices, saved logins
 npm run bench   # scrolling: frames encoded vs. delivered, frame size (GAP_MS, JPEG_QUALITY env)
 npm run icons   # regenerate public/icons
 node tools/check-es5.mjs        # the client must stay ES5 for Safari 9
