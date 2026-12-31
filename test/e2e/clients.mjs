@@ -189,7 +189,8 @@ try {
     const crashed = a.session().page;
     // Page.crash kills the renderer the same way on every platform;
     // chrome://crash is not reliable on Linux.
-    await a.session().cdp.send("Page.crash").catch(() => {});
+    // Not awaited: on Linux the answer only comes when the session times out.
+    a.session().cdp.send("Page.crash").catch(() => {});
     await waitFor(() => a.session().page && a.session().page !== crashed, "new page", 25000);
     await waitFor(async () => (await a.title()) === "user:alice", "back on the site as alice");
     await waitFor(async () => (await a.frameWidth()) === 1024, "device A shows frames");
@@ -201,11 +202,11 @@ try {
     const r = await ipad(768, 1004, 2);
     await r.open();
     await waitFor(() => manager.sessions.has(r.device), "retina device got a session", 20000);
-    for (const d of [r, a]) {
+    for (const [d, kind] of [[r, "retina"], [a, "normal"]]) {
       await d.go(`${siteUrl}tick`);
-      await waitFor(async () => (await d.title()) === "tick", "ticking page");
+      await waitFor(async () => (await d.title()) === "tick", `${kind}: ticking page`);
       const seq = d.session().seq;
-      await waitFor(() => d.session().seq > seq + 3, "screencast frames");
+      await waitFor(() => d.session().seq > seq + 3, `${kind}: screencast frames (seq ${seq} -> ${d.session().seq})`);
     }
     await waitFor(async () => (await r.frameWidth()) === 1536, "retina frames at 2x");
     await waitFor(async () => (await a.frameWidth()) === 1024, "normal frames at 1x");
