@@ -269,15 +269,19 @@ export class SessionManager {
       maxHeight: height * dpr,
     }).catch(() => { s.casting = false; });
     // Chromium only emits frames on change; a static page needs a first one.
+    // Not awaited: Chromium holds the screenshot back while a screencast frame
+    // waits for its ack, and frame() only acks once this returns. Awaiting it
+    // left a slow host (CI, a Pi) without a picture until the screenshot timed
+    // out after 30 s.
     if (!s.frame) {
-      try {
-        s.frame = await s.page.screenshot({ type: "jpeg", quality: this.config.jpegQuality });
+      const page = s.page;
+      page.screenshot({ type: "jpeg", quality: this.config.jpegQuality }).then((jpeg) => {
+        if (s.page !== page || s.frame) return; // replaced, or the screencast was first
+        s.frame = jpeg;
         s.seq += 1;
         for (const wake of s.waiters) wake();
         s.waiters.clear();
-      } catch {
-        // page busy; the screencast will deliver
-      }
+      }, () => {}); // page busy or gone; the screencast will deliver
     }
   }
 

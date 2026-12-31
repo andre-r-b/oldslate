@@ -53,7 +53,8 @@ Goal: numbers instead of impressions, and confidence from more than one setup.
       cookies. Round trip tested.
 - [x] **Kiosk robustness** (ideas from the oldslate-kiosk fork): failed and crashed pages heal on
       their own, rotating while the session is gone keeps the address, retina iPads get real 2×
-      frames (one Chromium per pixel ratio, `MAX_DPR`), stricter ES5 check.
+      frames (one Chromium per pixel ratio, `MAX_DPR`), no 30 s wait for the first picture on slow
+      hosts, stricter ES5 check.
 - [ ] **Test on a second host**, ideally amd64 (Unraid, Proxmox VM or NAS), from the GHCR image.
 
 ## Later: v0.3.0, comfort

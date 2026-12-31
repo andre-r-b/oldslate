@@ -12,6 +12,10 @@ encoding pauses. Code: `src/sessions.js` (server), the frame loop in `public/app
   toolbar, again on rotation and when the toolbar is hidden; the session resizes to it, and the `<img>`
   is never scaled. Scaling a fixed-size stream (e.g. 1024×768 shown at 75 % in portrait) is what makes
   remote text blurry. `dpr` 2 for retina iPads; a dpr change needs a new browser context.
+- **First picture: a screenshot, not awaited.** The screencast only sends frames on change, so a
+  static page gets a `page.screenshot`. Chromium holds that back while a screencast frame waits for
+  its ack, and the ack only comes from `frame()`, so awaiting it in `startCast` deadlocked until the
+  screenshot timed out (30 s without a picture). Seen on CI's slower runner; idea from the fork.
 - **One Chromium per pixel ratio.** `Page.startScreencast` follows Chromium's launch-time scale
   factor, not the context's `deviceScaleFactor`: with `dpr` 2 on a normal browser the first frame (a
   `page.screenshot`) was 2×, every screencast frame after it 1×. Verified with Playwright 1.66 /
