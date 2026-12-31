@@ -18,6 +18,7 @@ describe("loadConfig", () => {
     const c = loadConfig({ OLDSLATE_TOKEN: token });
     assert.equal(c.port, 8787);
     assert.equal(c.jpegQuality, 80);
+    assert.equal(c.maxDpr, 2);
     assert.equal(c.ignoreHttpsErrors, false);
     assert.equal(c.bookmarkView, "list");
   });
@@ -29,6 +30,7 @@ describe("loadConfig", () => {
 
   it("rejects out-of-range numbers", () => {
     assert.throws(() => loadConfig({ OLDSLATE_TOKEN: token, JPEG_QUALITY: "5" }), /JPEG_QUALITY/);
+    assert.throws(() => loadConfig({ OLDSLATE_TOKEN: token, MAX_DPR: "3" }), /MAX_DPR/);
     assert.throws(() => loadConfig({ OLDSLATE_TOKEN: token, PORT: "abc" }), /PORT/);
   });
 });

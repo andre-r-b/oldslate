@@ -77,6 +77,8 @@ export function loadConfig(env = process.env) {
     maxSessions: int(env, "MAX_SESSIONS", 4, 1, 50),
     idleMs: int(env, "SESSION_IDLE_MS", 30 * 60 * 1000, 10 * 1000, 7 * 24 * 3600 * 1000),
     jpegQuality: int(env, "JPEG_QUALITY", 80, 30, 100),
+    // 1: retina iPads get normal-resolution frames too, so one Chromium serves all.
+    maxDpr: int(env, "MAX_DPR", 2, 1, 2),
     ignoreHttpsErrors: env.IGNORE_HTTPS_ERRORS === "1",
     chromiumSandbox: env.CHROMIUM_SANDBOX !== "0",
     locale: env.BROWSER_LOCALE || "de-DE",

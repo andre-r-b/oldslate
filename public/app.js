@@ -112,27 +112,42 @@
 
   // ---- session -----------------------------------------------------------
 
-  var opened = false, opening = false;
+  var opened = false, opening = false, openFailed = false, retryTimer = null;
 
-  function openSession(url) {
+  // resume: url is only where to go if the gateway lost the session; an
+  // existing one keeps its page (see SessionManager.open).
+  function openSession(url, resume) {
     if (opening) { return; }
     opening = true;
+    clearTimeout(retryTimer);
     var v = measure();
     layout(v);
     var body = { width: v.width, height: v.height, dpr: v.dpr };
     if (url) { body.url = url; }
+    if (resume) { body.resume = true; }
     api("POST", "/api/session", body, function (code, data) {
       opening = false;
       if (code !== 200) {
+        openFailed = true;
         status(data.error || ("Gateway unreachable (" + code + ")"), true, true);
-        setTimeout(function () { openSession(url); }, 5000);
+        // One timer, however many requests failed meanwhile.
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(function () { openSession(url, resume); }, 5000);
         return;
       }
+      if (openFailed) { openFailed = false; status(""); }
       viewport = v;
       opened = true;
       showState(data);
+      // Turned while this was under way: onResize() found us busy.
+      if (!sameSize()) { openSession(store("lastUrl"), true); return; }
       startFrames();
     });
+  }
+
+  function sameSize() {
+    var v = measure();
+    return v.width === viewport.width && v.height === viewport.height && v.dpr === viewport.dpr;
   }
 
   var resizeTimer = null;
@@ -140,9 +155,10 @@
     clearTimeout(resizeTimer);
     // iOS reports the new size a moment after orientationchange.
     resizeTimer = setTimeout(function () {
-      var v = measure();
-      if (v.width === viewport.width && v.height === viewport.height && v.dpr === viewport.dpr) { return; }
-      openSession(null);
+      if (sameSize()) { return; }
+      // With the last address: a session the gateway dropped meanwhile would
+      // otherwise come back as an empty page.
+      openSession(store("lastUrl"), true);
     }, 350);
   }
   window.addEventListener("resize", onResize, false);

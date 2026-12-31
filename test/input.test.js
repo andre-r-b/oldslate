@@ -63,6 +63,10 @@ describe("parseViewport", () => {
     assert.equal(parseViewport({ width: 768, height: 960 }).dpr, 1);
   });
 
+  it("gives retina 1 when MAX_DPR is 1", () => {
+    assert.equal(parseViewport({ width: 768, height: 960, dpr: 2 }, 1).dpr, 1);
+  });
+
   it("rejects absurd sizes", () => {
     assert.throws(() => parseViewport({ width: 10, height: 960 }));
     assert.throws(() => parseViewport({ width: 99999, height: 960 }));

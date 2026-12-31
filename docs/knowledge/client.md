@@ -8,7 +8,8 @@ box, toolbar, bookmarks, long-press menu. Server side of input: `src/input.js`.
 ## Rules and decisions
 
 - **ES5 only**, see the core rules in [AGENTS.md](../../AGENTS.md#core-rules). Check by parsing
-  `app.js` with `vm.Script` and grepping for the forbidden tokens. The e2e test runs it in modern
+  `app.js` with `vm.Script` and grepping for forbidden syntax and ES2015+ library calls (Safari 9 has some of them; the rule stays
+  plain ES5). The e2e test runs it in modern
   Chromium with an iPad user agent, so it does **not** catch ES6 syntax.
 - **Home-screen app**: on iOS 9 it has its own cookie jar, so the saved URL keeps `?token=`.
   `user-scalable=no`, because a pinch would scale the stream and blur it.
@@ -45,5 +46,9 @@ box, toolbar, bookmarks, long-press menu. Server side of input: `src/input.js`.
 ### Toolbar and layout
 
 - Hiding the toolbar ("Full") re-renders the page at the new height; the choice is kept in
-  `localStorage`. The long-press menu reaches bookmarks, keyboard and restart when it is hidden.
+  `localStorage`.
+- A new size (rotation, toolbar) reopens the session with the last address and `resume: true`: an
+  existing session keeps its page, one the gateway dropped meanwhile comes back at that address
+  instead of as an empty page. A turn while the session is still opening is caught when it opens.
+  Failed opens retry on a single 5 s timer. The long-press menu reaches bookmarks, keyboard and restart when it is hidden.
 - The typing box overlays the stream instead of resizing it, so the page does not re-layout each time.

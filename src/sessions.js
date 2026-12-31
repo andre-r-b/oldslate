@@ -19,38 +19,45 @@ export function isDeviceId(value) {
 
 // The page is rendered at exactly the size the client shows it, so one frame
 // pixel is one screen pixel. Any scaling on the client is what makes text blurry.
-export function parseViewport(body) {
+export function parseViewport(body, maxDpr = 2) {
   const width = Math.round(Number(body && body.width));
   const height = Math.round(Number(body && body.height));
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 320 || height < 240 || width > 2048 || height > 2048) {
     throw new HttpError(400, "width/height must be between 320x240 and 2048x2048");
   }
-  const dpr = Number(body.dpr) >= 1.5 ? 2 : 1;
+  const dpr = Number(body.dpr) >= 1.5 && maxDpr >= 2 ? 2 : 1;
   return { width, height, dpr };
 }
 
 const FRAME_WAIT_MS = 8000; // long-poll: an idle page costs one request per 8s
 const CAST_IDLE_MS = 20000; // no frame requests for this long: stop encoding
 const SAVE_EVERY_MS = 5 * 60 * 1000;
+const BROWSER_UNUSED_MS = 60000; // then a Chromium without sessions is closed
+const HEAL_EVERY_MS = 10000; // retry a failed or crashed page at most this often
 
 export class SessionManager {
   constructor(config) {
     this.config = config;
     this.sessions = new Map();
-    this.browserPromise = null;
+    this.browsers = new Map(); // pixel ratio -> promise of a Chromium
+    this.unusedSince = new Map(); // pixel ratio -> when its last session went
     this.sweeper = setInterval(() => this.sweep().catch(() => {}), 5000);
     this.sweeper.unref();
   }
 
-  browser() {
-    if (!this.browserPromise) {
-      this.browserPromise = chromium
+  // One Chromium per pixel ratio, started on first use: screencast frames
+  // follow the browser's launch-time scale factor, not the context's
+  // deviceScaleFactor, so retina iPads on a 1x browser get 1x frames. With
+  // only one kind of iPad, only one Chromium runs.
+  browser(dpr) {
+    if (!this.browsers.has(dpr)) {
+      const launched = chromium
         // Smooth scrolling animates every wheel step over many frames the
         // iPad never sees; a jump needs exactly one. The sandbox needs user
         // namespaces; in Docker that is what seccomp-chromium.json allows.
         .launch({
           chromiumSandbox: this.config.chromiumSandbox,
-          args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-smooth-scrolling"],
+          args: ["--disable-dev-shm-usage", "--disable-gpu", "--disable-smooth-scrolling", `--force-device-scale-factor=${dpr}`],
           // server.js handles these and saves every device's logins first.
           // Playwright's own handlers would close Chromium underneath that
           // save, losing up to SAVE_EVERY_MS of logins on every restart.
@@ -59,14 +66,17 @@ export class SessionManager {
         })
         .then((browser) => {
           browser.on("disconnected", () => {
+            if (this.browsers.get(dpr) !== launched) return; // closed as unused
             // Every context died with it; clients re-open on their next 404.
-            this.browserPromise = null;
-            this.sessions.clear();
+            this.browsers.delete(dpr);
+            for (const s of [...this.sessions.values()]) {
+              if (s.viewport.dpr === dpr) this.sessions.delete(s.device);
+            }
           });
           return browser;
         })
         .catch((err) => {
-          this.browserPromise = null;
+          if (this.browsers.get(dpr) === launched) this.browsers.delete(dpr);
           if (this.config.chromiumSandbox && /sandbox/i.test(err.message)) {
             console.error(
               "Chromium could not start its sandbox. In Docker, use the seccomp profile from docker-compose.yml; " +
@@ -75,8 +85,25 @@ export class SessionManager {
           }
           throw err;
         });
+      this.browsers.set(dpr, launched);
     }
-    return this.browserPromise;
+    return this.browsers.get(dpr);
+  }
+
+  // A Chromium no session has used for a while, e.g. the 2x one after the
+  // last retina iPad went away: its memory is better spent elsewhere.
+  async closeUnusedBrowsers(now) {
+    for (const [dpr, launched] of [...this.browsers]) {
+      if ([...this.sessions.values()].some((s) => s.viewport.dpr === dpr)) {
+        this.unusedSince.delete(dpr);
+        continue;
+      }
+      if (!this.unusedSince.has(dpr)) this.unusedSince.set(dpr, now);
+      if (now - this.unusedSince.get(dpr) < BROWSER_UNUSED_MS) continue;
+      this.browsers.delete(dpr);
+      this.unusedSince.delete(dpr);
+      await launched.then((b) => b.close()).catch(() => {});
+    }
   }
 
   get(device) {
@@ -122,7 +149,9 @@ export class SessionManager {
     }
   }
 
-  async open(device, viewport, url) {
+  // resume: url is where the client was; only a session that has to be
+  // created again goes there, an existing one stays where it is.
+  async open(device, viewport, url, resume = false) {
     if (url !== undefined && url !== "" && !isHttpUrl(url)) throw new HttpError(400, "url must be http(s)");
     // Re-check after every await: a parallel open may have created this device's
     // session or taken the free slot meanwhile. Check and insert below run
@@ -134,7 +163,7 @@ export class SessionManager {
         await existing.ready.catch(() => {});
         if (!existing.page) throw new HttpError(503, "session failed to start, try again");
         await this.resize(existing, viewport);
-        if (url && url !== existing.page.url()) await this.navigate(existing, url);
+        if (url && !resume && url !== existing.page.url()) await this.navigate(existing, url);
         return this.describe(existing);
       }
       if (this.sessions.size < this.config.maxSessions) break;
@@ -169,7 +198,7 @@ export class SessionManager {
   }
 
   async createPage(s) {
-    const browser = await this.browser();
+    const browser = await this.browser(s.viewport.dpr);
     const version = browser.version();
     s.context = await browser.newContext({
       viewport: { width: s.viewport.width, height: s.viewport.height },
@@ -185,12 +214,17 @@ export class SessionManager {
     const page = await s.context.newPage();
     s.page = page;
     page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) s.url = page.url();
+      // A failed load shows chrome-error://; keep the address it was going
+      // to, so heal() and the client know where to go back to.
+      if (frame === page.mainFrame() && isHttpUrl(page.url())) s.url = page.url();
     });
     page.on("load", () => {
       page.title().then((t) => { s.title = t; }, () => {});
     });
-    page.on("crash", () => { s.error = "The page crashed. Use Restart."; });
+    page.on("crash", () => {
+      s.crashed = true;
+      s.error = "The page crashed, restarting.";
+    });
     // There is only one visible tab: a link that opens a new window is
     // followed in the current one instead.
     s.context.on("page", (popup) => {
@@ -235,15 +269,19 @@ export class SessionManager {
       maxHeight: height * dpr,
     }).catch(() => { s.casting = false; });
     // Chromium only emits frames on change; a static page needs a first one.
+    // Not awaited: Chromium holds the screenshot back while a screencast frame
+    // waits for its ack, and frame() only acks once this returns. Awaiting it
+    // left a slow host (CI, a Pi) without a picture until the screenshot timed
+    // out after 30 s.
     if (!s.frame) {
-      try {
-        s.frame = await s.page.screenshot({ type: "jpeg", quality: this.config.jpegQuality });
+      const page = s.page;
+      page.screenshot({ type: "jpeg", quality: this.config.jpegQuality }).then((jpeg) => {
+        if (s.page !== page || s.frame) return; // replaced, or the screencast was first
+        s.frame = jpeg;
         s.seq += 1;
         for (const wake of s.waiters) wake();
         s.waiters.clear();
-      } catch {
-        // page busy; the screencast will deliver
-      }
+      }, () => {}); // page busy or gone; the screencast will deliver
     }
   }
 
@@ -333,6 +371,7 @@ export class SessionManager {
       await this.saveState(s);
       await this.teardown(s);
       s.error = "";
+      s.crashed = false;
       await this.createPage(s);
       if (url) await this.navigate(s, url);
     })();
@@ -374,12 +413,27 @@ export class SessionManager {
       }
       if (s.casting && now - s.lastFrameAt > CAST_IDLE_MS) await this.stopCast(s);
       if (now - s.savedAt > SAVE_EVERY_MS) await this.saveState(s);
+      this.heal(s, now);
     }
+    await this.closeUnusedBrowsers(now);
+  }
+
+  // A wall-mounted iPad has nobody to tap Reload: while a client watches, a
+  // page that failed to load is loaded again (after a power cut the gateway
+  // is often up before the app it shows) and a crashed one is replaced.
+  heal(s, now) {
+    if (s.healing || !s.page || !s.casting || now - (s.healedAt || 0) < HEAL_EVERY_MS) return;
+    const failed = s.page.url().startsWith("chrome-error:") && isHttpUrl(s.url);
+    if (!failed && !s.crashed) return;
+    s.healing = true;
+    s.healedAt = now;
+    const job = s.crashed ? this.restart(s) : this.navigate(s, s.url);
+    job.catch(() => {}).then(() => { s.healing = false; });
   }
 
   async shutdown() {
     clearInterval(this.sweeper);
     for (const device of [...this.sessions.keys()]) await this.close(device);
-    if (this.browserPromise) await (await this.browserPromise).close().catch(() => {});
+    for (const launched of [...this.browsers.values()]) await launched.then((b) => b.close()).catch(() => {});
   }
 }
