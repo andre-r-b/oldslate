@@ -23,6 +23,9 @@ and [Browservice](https://github.com/ttalvitie/browservice).
 - **Bookmarks** as a list or as large tiles with your own icons.
 - **Stays logged in.** Cookies and local storage are saved per device on the server, so a session that
   was closed while the iPad slept comes back logged in.
+- **Recovers on its own.** While the iPad shows it, a page that failed to load is loaded again every
+  10 seconds (after a power cut the gateway is often up before Home Assistant), and a crashed page is
+  replaced, logins kept. A wall-mounted iPad needs no tap to come back.
 - **Light on an old iPad and a Raspberry Pi.** Frames are long-polled: a new image is sent only when
   the page changed, and the iPad asks for the next one only after it has drawn the last. Chromium only
   encodes as many frames as the iPad fetches (each frame is acknowledged when it is served, not when
@@ -117,6 +120,7 @@ Set in `.env` (read by `docker-compose.yml`).
 | `BOOKMARK_VIEW` | `list` | `list`: a list under ★. `tiles`: large square tiles (112 px, a bit more than a thumb) across the top of the screen. |
 | `MAX_SESSIONS` | `4` | Open browser sessions (one per device). When full, a session idle for 2+ minutes is closed. |
 | `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
+| `MAX_DPR` | `2` | `2`: retina iPads get sharp 2× frames from a Chromium of their own, started when the first one connects; with only one kind of iPad, only one Chromium runs. `1`: retina iPads get normal-resolution frames (slightly soft, a quarter of the pixels), one Chromium for all. |
 | `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 70 → 60 gives roughly 150 → 130 → 115 KB per frame; try 70 if scrolling feels slow. |
 | `IGNORE_HTTPS_ERRORS` | `0` | `1` accepts invalid certificates. Only for LAN services with self-signed certificates. |
 | `CHROMIUM_SANDBOX` | `1` | `0` turns Chromium's sandbox off. Only if it cannot start on your host; see [Security](#security). |
@@ -177,6 +181,7 @@ can. It is built accordingly. To report a vulnerability, see [SECURITY.md](SECUR
 - One tab. Links that open a new window open in the current one.
 - No file uploads or downloads, no copy & paste between iPad and page.
 - Pinch zoom is off, since zooming would blur the stream again.
+- Retina and non-retina iPads at the same time need a second Chromium (see `MAX_DPR`).
 
 ### Why no video and no sound
 
@@ -207,8 +212,10 @@ Why OldSlate works the way it does. Worth knowing before changing any of it.
 - **Frames are long-polled and acknowledged when served.** Chromium only encodes as many frames as the
   iPad fetches, instead of encoding frames nobody sees. Smooth scrolling is off, so a scroll step costs
   one frame, and the iPad fetches frames back to back only while you touch the page.
-- **One Chromium, one browser context per device.** Contexts are cheap and keep devices' logins apart;
-  the logins are saved per device so a session closed while the iPad slept comes back logged in.
+- **One Chromium per pixel ratio, one browser context per device.** Contexts are cheap and keep
+  devices' logins apart; the logins are saved per device so a session closed while the iPad slept
+  comes back logged in. Chromium streams frames at its launch-time scale factor, so retina iPads need
+  their own Chromium; it starts with the first retina iPad and stops a minute after the last one left.
 
 **Small attack surface**
 

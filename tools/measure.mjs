@@ -254,7 +254,7 @@ for (const url of urls) {
     continue;
   }
   await withManager({ JPEG_QUALITY: process.env.JPEG_QUALITY, IGNORE_HTTPS_ERRORS: process.env.IGNORE_HTTPS_ERRORS }, async (manager) => {
-    await manager.browser();
+    await manager.browser(VIEWPORT.dpr);
     await sleep(1000);
     const before = await pssMB();
     const device = newDevice();

@@ -19,11 +19,11 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 
 - `npm test`: unit tests (`test/*.test.js`, Node's test runner).
 - `npm run e2e`: simulated iPads against a real gateway: one iPad 2 through the UI
-  (`test/e2e/smoke.mjs`), then several devices, eviction, restore and saving on SIGTERM
-  (`test/e2e/clients.mjs`). Needs
+  (`test/e2e/smoke.mjs`), then several devices, eviction, restore, rotation, self-healing of failed and
+  crashed pages, retina next to non-retina and saving on SIGTERM (`test/e2e/clients.mjs`). Needs
   `npx playwright install chromium` once per Playwright version.
 - `npm run bench`: frames encoded vs. delivered while scrolling. Run it when touching the frame pipeline.
-- Client syntax: `node tools/check-es5.mjs` (parses `public/app.js`, rejects non-ES5 syntax and APIs).
+- Client syntax: `node tools/check-es5.mjs` (parses `public/app.js`, rejects non-ES5 syntax and ES2015+ APIs; its own test is `test/check-es5.test.js`).
 - Docker: `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml OLDSLATE_TOKEN=<16+ chars> docker compose -p oldslatetest up -d --build` (builds this checkout; without `COMPOSE_FILE` compose pulls the published image), then
   `node tools/container-smoke.mjs` (same token in the environment, or `ENV_FILE=<file>`): opens a page,
   fetches a frame, checks the Chromium sandbox inside the container. `docker compose -p oldslatetest
@@ -67,7 +67,7 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 | Input validation, new input types or keys | `src/input.js` · `test/input.test.js` |
 | Auth, routes, headers, static files, bookmark icons | `src/server.js` · [README, Security](README.md#security) |
 | Configuration and env vars | `src/config.js` · [README, Configuration](README.md#configuration) |
-| Sessions, saved logins, eviction, restart | `src/sessions.js` · `test/sessions.test.js` · `test/e2e/clients.mjs` |
+| Sessions, saved logins, eviction, restart, self-healing | `src/sessions.js` · `test/sessions.test.js` · `test/e2e/clients.mjs` |
 | Container, sandbox, seccomp profile, Playwright bump | [README, Security and Development](README.md#development) · `Dockerfile` · `docker-compose.yml` · `tools/make-seccomp.mjs` |
 | What to work on next | [ROADMAP](ROADMAP.md) |
 

@@ -12,6 +12,13 @@ encoding pauses. Code: `src/sessions.js` (server), the frame loop in `public/app
   toolbar, again on rotation and when the toolbar is hidden; the session resizes to it, and the `<img>`
   is never scaled. Scaling a fixed-size stream (e.g. 1024×768 shown at 75 % in portrait) is what makes
   remote text blurry. `dpr` 2 for retina iPads; a dpr change needs a new browser context.
+- **One Chromium per pixel ratio.** `Page.startScreencast` follows Chromium's launch-time scale
+  factor, not the context's `deviceScaleFactor`: with `dpr` 2 on a normal browser the first frame (a
+  `page.screenshot`) was 2×, every screencast frame after it 1×. Verified with Playwright 1.66 /
+  Chromium 161, also with new headless. So each pixel ratio gets a browser launched with
+  `--force-device-scale-factor`, started on first use and closed after `BROWSER_UNUSED_MS` (60 s)
+  without sessions; `MAX_DPR=1` keeps it to one. Idea from the oldslate-kiosk fork. Tested in
+  `test/e2e/clients.mjs` with a page that keeps changing, since the first frame hides the problem.
 - **Long-poll.** `GET /api/frame` answers as soon as there is a frame the client has not had, otherwise
   after `FRAME_WAIT_MS` (8 s) with the current one, so the client loop never stalls. One client per
   device, so the session remembers what it served (`seq`/`servedSeq`).

@@ -30,6 +30,11 @@ const site = http.createServer((req, res) => {
   }
   const who = /(?:^|; )who=(\w+)/.exec(req.headers.cookie || "");
   res.setHeader("Content-Type", "text/html");
+  if (url.pathname === "/tick") {
+    // Changes all the time, so frames come from the screencast, not the first screenshot.
+    res.end("<!doctype html><title>tick</title><h1 id=n>0</h1><script>setInterval(function(){n.textContent++},100)</script>");
+    return;
+  }
   res.end(`<!doctype html><title>user:${who ? who[1] : "none"}</title><h1>${who ? who[1] : "none"}</h1>`);
 });
 const siteUrl = `http://127.0.0.1:${await listen(site)}/`;
@@ -63,8 +68,8 @@ async function waitFor(check, what, timeout = 15000) {
 
 // One simulated iPad: its own browser context, so its own localStorage and
 // therefore its own device id.
-async function ipad(width, height) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, userAgent: IPAD_UA });
+async function ipad(width, height, deviceScaleFactor = 1) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: true, userAgent: IPAD_UA });
   const d = { context, width };
   d.open = async () => {
     d.page = await context.newPage();
@@ -146,6 +151,71 @@ try {
     // The next frame request gets a 404, and the client opens the session again.
     await waitFor(async () => (await a.title()) === "user:alice", "device A reopened as alice", 20000);
     await waitFor(async () => (await a.frameWidth()) === 768, "device A shows frames again");
+  });
+
+  await step("a device turned while its session is gone gets it back where it was", async () => {
+    await a.go(`${siteUrl}where`);
+    await waitFor(() => a.page.evaluate(() => /\/where$/.test(localStorage.getItem("oldslate.lastUrl") || "")), "client knows the address");
+    // Turned right after the gateway dropped the session: the resize, not the
+    // next frame's 404, is what opens it again.
+    await manager.close(a.device);
+    await a.page.setViewportSize({ width: 1024, height: 748 });
+    await waitFor(async () => (await a.frameWidth()) === 1024, "device A shows frames at the new width", 20000);
+    assert.match(a.session().url, /\/where$/);
+    assert.equal(await a.title(), "user:alice");
+  });
+
+  await step("a page that failed to load is loaded again once its site is back", async () => {
+    const probe = http.createServer();
+    const port = await listen(probe);
+    probe.close();
+    const back = `http://127.0.0.1:${port}/`;
+    await a.go(back);
+    await waitFor(() => a.session().page.url().startsWith("chrome-error:"), "error page shown");
+    assert.equal(a.session().url, back, "the address it tried is kept");
+    const late = http.createServer((req, res) => { res.setHeader("Content-Type", "text/html"); res.end("<title>late app</title>up"); });
+    await new Promise((resolve) => late.listen(port, "127.0.0.1", resolve));
+    try {
+      await waitFor(async () => (await a.title()) === "late app", "page reloaded by the gateway", 25000);
+      assert.equal(a.session().error, "");
+    } finally {
+      late.close();
+    }
+  });
+
+  await step("a crashed page is replaced by the gateway, logins kept", async () => {
+    await a.go(siteUrl);
+    await waitFor(async () => (await a.title()) === "user:alice", "device A on the site");
+    const crashed = a.session().page;
+    await crashed.goto("chrome://crash").catch(() => {});
+    await waitFor(() => a.session().page && a.session().page !== crashed, "new page", 25000);
+    await waitFor(async () => (await a.title()) === "user:alice", "back on the site as alice");
+    await waitFor(async () => (await a.frameWidth()) === 1024, "device A shows frames");
+    assert.equal(a.session().error, "");
+  });
+
+  await step("a retina iPad gets 2x frames next to a normal one, from its own Chromium", async () => {
+    await c.sleep();
+    const r = await ipad(768, 1004, 2);
+    await r.open();
+    await waitFor(() => manager.sessions.has(r.device), "retina device got a session", 20000);
+    for (const d of [r, a]) {
+      await d.go(`${siteUrl}tick`);
+      await waitFor(async () => (await d.title()) === "tick", "ticking page");
+      const seq = d.session().seq;
+      await waitFor(() => d.session().seq > seq + 3, "screencast frames");
+    }
+    await waitFor(async () => (await r.frameWidth()) === 1536, "retina frames at 2x");
+    await waitFor(async () => (await a.frameWidth()) === 1024, "normal frames at 1x");
+    assert.deepEqual([...manager.browsers.keys()].sort(), [1, 2]);
+    // Once the retina iPad is gone for a while, its Chromium is closed.
+    await r.sleep();
+    await manager.close(r.device);
+    const now = Date.now();
+    await manager.closeUnusedBrowsers(now);
+    await manager.closeUnusedBrowsers(now + 61000);
+    assert.deepEqual([...manager.browsers.keys()], [1]);
+    await r.context.close();
   });
 
   await step("no client-side script errors", async () => {

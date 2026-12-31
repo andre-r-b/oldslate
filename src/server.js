@@ -151,7 +151,7 @@ export function createServer(config, manager) {
 
   const routes = {
     "GET /api/config": async () => ({ bookmarks, bookmarkView: config.bookmarkView }),
-    "POST /api/session": async (body) => manager.open(device(body.device), parseViewport(body), body.url),
+    "POST /api/session": async (body) => manager.open(device(body.device), parseViewport(body, config.maxDpr), body.url, body.resume === true),
     "GET /api/state": async (_body, url) => manager.describe(await manager.use(device(url.searchParams.get("device")))),
     "POST /api/input": async (body) => {
       const cmd = parseInput(body);

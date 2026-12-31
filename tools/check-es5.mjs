@@ -21,6 +21,13 @@ const FORBIDDEN = [
   [/=>/, "arrow function"],
   [/`/, "template string"],
   [/\.includes\(/, ".includes()"],
+  // Library additions: some exist in Safari 9, most only later. ES5 only keeps
+  // the rule simple; app.js has no need for them.
+  [/\.(startsWith|endsWith|repeat|padStart|padEnd|codePointAt|normalize)\(/, "ES2015+ string method"],
+  [/\.(find|findIndex|fill|copyWithin|flat|flatMap)\(/, "ES2015+ array method"],
+  [/\b(Array\.(from|of)|Object\.(assign|entries|values|is|getOwnPropertySymbols)|Number\.(isFinite|isNaN|isInteger|parseFloat|parseInt))\(/, "ES2015+ static method"],
+  [/\bnew\s+(Map|Set|WeakMap|WeakSet|Proxy|URL|URLSearchParams|AbortController|IntersectionObserver)\b|\b(Symbol|Reflect)\./, "ES2015+ or newer built-in"],
+  [/\bfor\s*\([^)]*\sof\s/, "for...of"],
   [/\bfetch\(/, "fetch()"],
   [/\bPromise\b/, "Promise"],
   [/\basync\s|\bawait\s/, "async/await"],
