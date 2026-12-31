@@ -242,6 +242,7 @@ OLDSLATE_TOKEN=dev-token-0123456789 npm start   # http://127.0.0.1:8787/?token=d
 npm test        # unit tests
 npm run e2e     # simulated iPads: 1:1 rendering, typing, swiping, headers, several devices, saved logins
 npm run bench   # scrolling: frames encoded vs. delivered, frame size (GAP_MS, JPEG_QUALITY env)
+node tools/measure.mjs  # load: CPU, RAM per session, fps, tap latency, frame size (see the file for the container command)
 npm run icons   # regenerate public/icons
 node tools/check-es5.mjs        # the client must stay ES5 for Safari 9
 node tools/container-smoke.mjs  # against a running container: page, frame, Chromium sandbox

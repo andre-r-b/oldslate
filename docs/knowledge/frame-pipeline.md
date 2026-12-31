@@ -29,6 +29,12 @@ encoding pauses. Code: `src/sessions.js` (server), the frame loop in `public/app
 
 ## Numbers
 
+`tools/measure.mjs` measures them: it runs its own gateway in a throwaway container of the image
+against test pages (still, live dashboard, long text, tap target) and optionally real URLs, with a
+client that pulls frames like the iPad. CPU and memory come from the container's cgroup (memory
+without page cache) and the summed PSS of its processes. Run it on the target host; the command is at
+the top of the file.
+
 - Frame size on a text-heavy 768×960 page: about 150 KB at `JPEG_QUALITY` 80, 130 KB at 70, 115 KB at 60.
 - Raspberry Pi CM4 (4 cores): about 2 % CPU idle, 45–50 % peaks while loading or scrolling, about 15 %
   steady while a live dashboard keeps changing.
