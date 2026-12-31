@@ -206,7 +206,13 @@ try {
       await d.go(`${siteUrl}tick`);
       await waitFor(async () => (await d.title()) === "tick", `${kind}: ticking page`);
       const seq = d.session().seq;
-      await waitFor(() => d.session().seq > seq + 3, `${kind}: screencast frames (seq ${seq} -> ${d.session().seq})`);
+      try {
+        await waitFor(() => d.session().seq > seq + 3, `${kind}: screencast frames`);
+      } catch (err) {
+        const x = d.session();
+        throw new Error(`${err.message}: seq ${seq} -> ${x.seq}, served ${x.servedSeq}, casting ${x.casting}, pendingAck ${x.pendingAck}, ` +
+          `lastFrameAt ${Date.now() - x.lastFrameAt} ms ago, client width ${await d.frameWidth()}, url ${x.page.url()}`);
+      }
     }
     await waitFor(async () => (await r.frameWidth()) === 1536, "retina frames at 2x");
     await waitFor(async () => (await a.frameWidth()) === 1024, "normal frames at 1x");
