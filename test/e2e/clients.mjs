@@ -187,10 +187,10 @@ try {
     await a.go(siteUrl);
     await waitFor(async () => (await a.title()) === "user:alice", "device A on the site");
     const crashed = a.session().page;
-    // Page.crash kills the renderer the same way on every platform;
-    // chrome://crash is not reliable on Linux.
-    // Not awaited: on Linux the answer only comes when the session times out.
-    a.session().cdp.send("Page.crash").catch(() => {});
+    // Playwright's crash event, as a real renderer crash would emit it.
+    // Crashing the renderer for real (chrome://crash, CDP Page.crash) works
+    // on macOS and in the container but hangs on CI's Ubuntu runner.
+    crashed.emit("crash", crashed);
     await waitFor(() => a.session().page && a.session().page !== crashed, "new page", 25000);
     await waitFor(async () => (await a.title()) === "user:alice", "back on the site as alice");
     await waitFor(async () => (await a.frameWidth()) === 1024, "device A shows frames");
