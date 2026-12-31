@@ -187,7 +187,9 @@ try {
     await a.go(siteUrl);
     await waitFor(async () => (await a.title()) === "user:alice", "device A on the site");
     const crashed = a.session().page;
-    await crashed.goto("chrome://crash").catch(() => {});
+    // Page.crash kills the renderer the same way on every platform;
+    // chrome://crash is not reliable on Linux.
+    await a.session().cdp.send("Page.crash").catch(() => {});
     await waitFor(() => a.session().page && a.session().page !== crashed, "new page", 25000);
     await waitFor(async () => (await a.title()) === "user:alice", "back on the site as alice");
     await waitFor(async () => (await a.frameWidth()) === 1024, "device A shows frames");
