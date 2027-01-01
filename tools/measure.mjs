@@ -133,21 +133,32 @@ async function during(ms, work) {
 
 // ---- iPad-like client ---------------------------------------------------------
 
-function pullFrames(manager, s, gapMs) {
-  let running = true, frames = 0, bytes = 0;
+// idle: like the client when nobody touches the page, it asks whether
+// anything changed and only then fetches a frame. Otherwise (finger down)
+// frames come back to back.
+function pullFrames(manager, s, gapMs, idle = false) {
+  let running = true, frames = 0, bytes = 0, requests = 0, key = "";
   const done = (async () => {
     while (running) {
       const { jpeg } = await manager.frame(s);
+      requests += 1;
       frames += 1;
       bytes += jpeg.length;
       await sleep(DECODE_MS + gapMs);
+      while (idle && running) {
+        const c = await manager.change(s, key);
+        requests += 1;
+        key = c.key;
+        if (c.changed) break;
+      }
     }
   })();
   return {
     async stop(ms) {
       running = false;
-      await done;
-      return { fps: +(frames / (ms / 1000)).toFixed(1), frameKB: frames ? Math.round(bytes / frames / 1024) : 0 };
+      await Promise.race([done, sleep(100)]); // a wait for a change may be under way
+      const perMin = (n) => +(n / (ms / 60000)).toFixed(1);
+      return { fps: +(frames / (ms / 1000)).toFixed(1), frameKB: frames ? Math.round(bytes / frames / 1024) : 0, requestsPerMin: perMin(requests) };
     },
   };
 }
@@ -187,7 +198,7 @@ await withManager({ JPEG_QUALITY: process.env.JPEG_QUALITY }, async (manager) =>
 
   const s = await openOn(manager, "/static");
   log("1 session, still page", await during(secs(30), async (ms) => {
-    const c = pullFrames(manager, s, IDLE_GAP_MS);
+    const c = pullFrames(manager, s, IDLE_GAP_MS, true);
     await sleep(ms);
     return c.stop(ms);
   }));
@@ -195,7 +206,7 @@ await withManager({ JPEG_QUALITY: process.env.JPEG_QUALITY }, async (manager) =>
   await manager.navigate(s, pageUrl("/dashboard"));
   await sleep(2000);
   log("live dashboard", await during(secs(60), async (ms) => {
-    const c = pullFrames(manager, s, IDLE_GAP_MS);
+    const c = pullFrames(manager, s, IDLE_GAP_MS, true);
     await sleep(ms);
     return c.stop(ms);
   }));
@@ -262,7 +273,7 @@ for (const url of urls) {
     const s = await manager.use(device);
     await sleep(5000); // let the app finish loading
     const r = await during(secs(30), async (ms) => {
-      const c = pullFrames(manager, s, IDLE_GAP_MS);
+      const c = pullFrames(manager, s, IDLE_GAP_MS, true);
       await sleep(ms);
       return c.stop(ms);
     });
@@ -275,7 +286,7 @@ const sizes = {};
 for (const q of [50, 60, 70, 80, 90]) {
   sizes[q] = await withManager({ JPEG_QUALITY: String(q) }, async (manager) => {
     const s = await openOn(manager, "/dashboard");
-    const c = pullFrames(manager, s, IDLE_GAP_MS);
+    const c = pullFrames(manager, s, IDLE_GAP_MS, true);
     await sleep(secs(5));
     return (await c.stop(secs(5))).frameKB;
   });

@@ -56,9 +56,17 @@ Goal: numbers instead of impressions, and confidence from more than one setup.
       their own, rotating while the session is gone keeps the address, retina iPads get real 2×
       frames (one Chromium per pixel ratio, `MAX_DPR`), no 30 s wait for the first picture on slow
       hosts, stricter ES5 check.
+- [x] **Quiet when idle**: a still page costs the iPad two tiny requests a minute instead of a picture
+      every 8 s and a state request every 3 s; changes still show at once (`/api/change`).
 - [ ] **Test on a second host**, ideally amd64 (Unraid, Proxmox VM or NAS), from the GHCR image.
 
 ## Later: v0.3.0, comfort
+
+- [ ] **Keep the screen on** from the long-press menu, e.g. while cooking. Pages cannot do it (a
+      recipe app's wake lock acts on the gateway's Chromium), and Safari 9 has no Wake Lock API; only
+      workarounds exist, so check first whether one works on iOS 9.
+- [ ] **Clock screen** after some idle minutes, tap to wake. Stops all requests, but the iPad 2's LCD
+      stays lit, so iOS Auto-Lock saves more; only worth it for a display that must stay on.
 
 - [ ] **Kiosk mode** (`KIOSK=1`): no toolbar, the first bookmark as start page; the long-press menu
       stays as a way back (reload, restart). A convenience for wall-mounted tablets, not an access

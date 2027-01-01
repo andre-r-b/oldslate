@@ -30,6 +30,11 @@ const site = http.createServer((req, res) => {
   }
   const who = /(?:^|; )who=(\w+)/.exec(req.headers.cookie || "");
   res.setHeader("Content-Type", "text/html");
+  if (url.pathname === "/later") {
+    // Stands still, then changes once after 14 s, as a dashboard does when a door opens.
+    res.end("<!doctype html><title>later</title><h1 id=t>before</h1><script>setTimeout(function(){t.textContent='after'},14000)</script>");
+    return;
+  }
   if (url.pathname === "/tick") {
     // Changes all the time, so frames come from the screencast, not the first screenshot.
     res.end("<!doctype html><title>tick</title><h1 id=n>0</h1><script>setInterval(function(){n.textContent++},100)</script>");
@@ -231,6 +236,32 @@ try {
     await manager.closeUnusedBrowsers(now + 61000);
     assert.deepEqual([...manager.browsers.keys()], [1]);
     await r.context.close();
+  });
+
+  await step("an idle page costs no pictures, and a change still shows up right away", async () => {
+    const requests = [];
+    const record = (req) => requests.push({ path: new URL(req.url()).pathname, at: Date.now() });
+    a.page.on("request", record);
+    try {
+      await a.go(`${siteUrl}later`);
+      await waitFor(async () => (await a.title()) === "later", "page loaded");
+      const loadedAt = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const quietFrom = Date.now();
+      // Longer than the old 8 s frame long-poll, which re-sent the same picture.
+      await new Promise((resolve) => setTimeout(resolve, 10000));
+      const quiet = requests.filter((r) => r.at >= quietFrom);
+      assert.equal(quiet.filter((r) => r.path === "/api/frame").length, 0, "no frames while the page stands still");
+      assert.equal(quiet.filter((r) => r.path === "/api/state").length, 0, "no state polling");
+      assert.ok(quiet.filter((r) => r.path === "/api/change").length <= 1, "at most one waiting request");
+      // The page changes 14 s after loading; the iPad must fetch it promptly.
+      await waitFor(() => a.session().page.textContent("#t").then((t) => t === "after", () => false), "page changed", 10000);
+      const changedAt = Date.now();
+      assert.ok(changedAt - loadedAt < 17000, "change seen in time");
+      await waitFor(() => requests.some((r) => r.path === "/api/frame" && r.at >= changedAt - 500), "frame fetched after the change", 2000);
+    } finally {
+      a.page.off("request", record);
+    }
   });
 
   await step("no client-side script errors", async () => {

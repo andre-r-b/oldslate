@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -29,8 +30,9 @@ export function parseViewport(body, maxDpr = 2) {
   return { width, height, dpr };
 }
 
-const FRAME_WAIT_MS = 8000; // long-poll: an idle page costs one request per 8s
-const CAST_IDLE_MS = 20000; // no frame requests for this long: stop encoding
+const FRAME_WAIT_MS = 8000; // a frame request on an unchanged page answers after this
+const CHANGE_WAIT_MS = 25000; // an idle client asks once per this, without a picture
+const CAST_IDLE_MS = 20000; // no frame or change requests for this long: stop encoding
 const SAVE_EVERY_MS = 5 * 60 * 1000;
 const BROWSER_UNUSED_MS = 60000; // then a Chromium without sessions is closed
 const HEAL_EVERY_MS = 10000; // retry a failed or crashed page at most this often
@@ -349,17 +351,7 @@ export class SessionManager {
     // The client is ready for more: let Chromium render the next frame while
     // this one (if unseen) travels and decodes. At most one frame is buffered.
     this.ackFrame(s);
-    if (!(s.frame && s.seq > s.servedSeq)) {
-      await new Promise((resolve) => {
-        const timer = setTimeout(done, FRAME_WAIT_MS);
-        function done() {
-          clearTimeout(timer);
-          s.waiters.delete(done);
-          resolve();
-        }
-        s.waiters.add(done);
-      });
-    }
+    if (!(s.frame && s.seq > s.servedSeq)) await this.pause(s, FRAME_WAIT_MS);
     if (!s.frame) throw new HttpError(503, "no frame yet");
     s.servedSeq = s.seq;
     return { jpeg: s.frame, seq: s.seq };
@@ -452,6 +444,47 @@ export class SessionManager {
     await this.teardown(s);
   }
 
+  // Resolves on the next frame (or teardown), or after ms.
+  pause(s, ms) {
+    return new Promise((resolve) => {
+      const timer = setTimeout(done, ms);
+      function done() {
+        clearTimeout(timer);
+        s.waiters.delete(done);
+        resolve();
+      }
+      s.waiters.add(done);
+    });
+  }
+
+  // What the client shows around the picture, as a short token: it sends the
+  // last one back, so a change of address, title or error wakes it up.
+  stateKey(s) {
+    return createHash("sha1").update(`${s.url}\n${s.title}\n${s.error}`).digest("hex").slice(0, 12);
+  }
+
+  // What an idle client asks instead of fetching frames: answers as soon as
+  // there is a frame it has not had or the state no longer matches key, or
+  // after CHANGE_WAIT_MS with changed: false. So a page that stands still
+  // costs the iPad one tiny request per 25 s instead of a picture every 8 s
+  // plus a state request every 3 s, and its Wi-Fi can doze in between.
+  async change(s, key) {
+    s.watching = (s.watching || 0) + 1;
+    try {
+      await this.startCast(s);
+      this.ackFrame(s); // lets Chromium report the next change
+      const until = Date.now() + CHANGE_WAIT_MS;
+      while (s.cdp && !(s.frame && s.seq > s.servedSeq) && this.stateKey(s) === key && Date.now() < until) {
+        // Title and error change without a new frame: look again every second.
+        await this.pause(s, Math.min(1000, until - Date.now()));
+      }
+    } finally {
+      s.watching -= 1;
+      s.lastFrameAt = Date.now();
+    }
+    return { changed: Boolean(s.frame && s.seq > s.servedSeq), key: this.stateKey(s), ...this.describe(s) };
+  }
+
   describe(s) {
     return { url: s.url, title: s.title, error: s.error, width: s.viewport.width, height: s.viewport.height, dpr: s.viewport.dpr };
   }
@@ -463,7 +496,7 @@ export class SessionManager {
         await this.close(s.device, true, "idle");
         continue;
       }
-      if (s.casting && now - s.lastFrameAt > CAST_IDLE_MS) await this.stopCast(s);
+      if (s.casting && !s.watching && now - s.lastFrameAt > CAST_IDLE_MS) await this.stopCast(s);
       if (now - s.savedAt > SAVE_EVERY_MS) await this.saveState(s);
       this.heal(s, now);
     }

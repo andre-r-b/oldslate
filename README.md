@@ -30,8 +30,10 @@ and [Browservice](https://github.com/ttalvitie/browservice).
   the page changed, and the iPad asks for the next one only after it has drawn the last. Chromium only
   encodes as many frames as the iPad fetches (each frame is acknowledged when it is served, not when
   it is produced), and smooth scrolling is off, so a scroll step needs one frame instead of an
-  animation. While you touch the page, frames are fetched back to back; when idle, the iPad pauses
-  briefly between them. When the iPad sleeps, the gateway stops encoding.
+  animation. While you touch the page, frames are fetched back to back. When nobody touches it, the
+  iPad only waits for the gateway to report a change (one tiny request every 25 seconds if nothing
+  happens) and fetches a picture only then, so a dashboard still updates at once. When the iPad
+  sleeps, the gateway stops encoding.
 - **Safe by default.** A token is required; see [Security](#security).
 - One dependency (Playwright). The client is plain ES5 + `XMLHttpRequest`, because that is what Safari 9 runs.
 
@@ -105,12 +107,16 @@ has to log in again.
 
 ## On the iPad
 
-1. **Settings → General → Auto-Lock → Never**, if the iPad is a permanent display.
+1. **Settings → General → Auto-Lock**: a few minutes if you wake the iPad to look, **Never** only if it
+   is meant to stay on. A locked iPad sends no requests at all; pressing Home brings the page back.
+   Pages cannot keep the iPad awake (a recipe app's "keep screen on" acts on the gateway's browser).
 2. In Safari open `http://<server-ip>:8787/?token=<OLDSLATE_TOKEN>`.
 3. Share → **Add to Home Screen**. Keep the `?token=` in that URL: on iOS 9 a home-screen app has its
    own cookie jar, separate from Safari's, and has to present the token itself on first launch.
 
-Launched from the home screen it runs full screen, without Safari's bars.
+Launched from the home screen it runs full screen, without Safari's bars. The network spinner next to
+the Wi-Fi symbol keeps turning while the page is shown: there is always one request waiting for the
+next change. That is normal and costs next to nothing.
 
 ## Using it
 
@@ -228,7 +234,8 @@ Why OldSlate works the way it does. Worth knowing before changing any of it.
   re-reports it on rotation. Scaling a fixed-size stream is what makes remote-browser text blurry.
 - **Frames are long-polled and acknowledged when served.** Chromium only encodes as many frames as the
   iPad fetches, instead of encoding frames nobody sees. Smooth scrolling is off, so a scroll step costs
-  one frame, and the iPad fetches frames back to back only while you touch the page.
+  one frame, and the iPad fetches frames back to back only while you touch the page. Otherwise it
+  waits for a change report and fetches nothing while the page stands still.
 - **One Chromium per pixel ratio, one browser context per device.** Contexts are cheap and keep
   devices' logins apart; the logins are saved per device so a session closed while the iPad slept
   comes back logged in. Chromium streams frames at its launch-time scale factor, so retina iPads need
