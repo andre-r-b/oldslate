@@ -46,9 +46,23 @@ client that pulls frames like the iPad. CPU and memory come from the container's
 without page cache) and the summed PSS of its processes. Run it on the target host; the command is at
 the top of the file.
 
-- Frame size on a text-heavy 768×960 page: about 150 KB at `JPEG_QUALITY` 80, 130 KB at 70, 115 KB at 60.
-- Raspberry Pi CM4 (4 cores): about 2 % CPU idle, 45–50 % peaks while loading or scrolling, about 15 %
-  steady while a live dashboard keeps changing.
+Reference run, Raspberry Pi CM4 (4 cores, 8 GB), v0.1.0-beta.3, iPad 2 viewport 768×960, no iPad
+traffic at the same time. Values at `JPEG_QUALITY` 60, with 80 in brackets where it differs:
+
+| Phase | CPU (one core) | fps | Frame | PSS |
+| --- | --- | --- | --- | --- |
+| Idle, no session | 9 % | – | – | 96 MB |
+| Still text page | 4 % | 0.2 | 100 KB (134) | 217 MB |
+| Live dashboard (12 cards, 1/s) | 10 % | 1 | 33 KB (45) | 225 MB |
+| Scrolling (input every 40 ms) | 105 % | 7.6 | 111 KB (150) | 258 MB |
+
+- Tap to frame on the gateway: median 49 ms, p90 85 ms.
+- Sessions: 1 / 2 / 3 on the test pages 229 / 267 / 303 MB PSS, about 36 MB per extra session. Real
+  apps (Home Assistant, Mealie, not logged in) about 150 MB per session. The Home Assistant login page
+  kept animating (5.5 fps, 147 % CPU), so that row says nothing about a logged-in dashboard.
+- Frame KB by quality on the dashboard page: 50: 25, 60: 28, 70: 31, 80: 38, 90: 50.
+- Scrolling is bound by encoding, not by the network: quality 60 instead of 80 makes frames 25 % smaller
+  but leaves CPU and fps unchanged.
 
 ## Known limitation (accepted)
 

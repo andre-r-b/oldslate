@@ -8,11 +8,11 @@
 //
 //   docker run --rm -i --init --shm-size 512m --cap-drop ALL \
 //     --security-opt no-new-privileges:true --security-opt seccomp=./seccomp-chromium.json \
-//     -e MEASURE_URLS=http://homeassistant.lan:8123 \
+//     -e JPEG_QUALITY=60 -e "MEASURE_URLS=http://homeassistant.lan:8123,http://recipes.lan:9000" \
 //     ghcr.io/andre-r-b/oldslate node --input-type=module - < tools/measure.mjs
 //
 // Takes about six minutes, plus one minute per URL. Options (-e):
-//   MEASURE_URLS   comma-separated real pages, each measured as a still display
+//   MEASURE_URLS   real pages, comma-separated without spaces, each measured as a still display
 //   JPEG_QUALITY   as in .env (default 80)
 //   MEASURE_SCALE  0.2 shortens every phase for a quick try
 // The OldSlate already running on the host shares its CPU: numbers are
