@@ -20,7 +20,7 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 - `npm test`: unit tests (`test/*.test.js`, Node's test runner).
 - `npm run e2e`: simulated iPads against a real gateway: one iPad 2 through the UI
   (`test/e2e/smoke.mjs`), then several devices, eviction, restore, rotation, self-healing of failed and
-  crashed pages, retina next to non-retina and saving on SIGTERM (`test/e2e/clients.mjs`). Needs
+  crashed pages, retina next to non-retina, no pictures while idle and saving on SIGTERM (`test/e2e/clients.mjs`). Needs
   `npx playwright install chromium` once per Playwright version.
 - `npm run bench`: frames encoded vs. delivered while scrolling. Run it when touching the frame pipeline.
 - Client syntax: `node tools/check-es5.mjs` (parses `public/app.js`, rejects non-ES5 syntax and ES2015+ APIs; its own test is `test/check-es5.test.js`).

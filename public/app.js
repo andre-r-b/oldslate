@@ -12,21 +12,25 @@
 
   var osMatch = /(?:CPU|iPhone) OS (\d+)_/.exec(navigator.userAgent);
   var oldDevice = osMatch && parseInt(osMatch[1], 10) < 12;
-  // Pause between frames while nothing is happening, so an A5 has time for
-  // the UI. While the user is touching the page there is no pause: that is
-  // when every frame counts (it doubles the frame rate while scrolling).
+  // While the user touches the page, frames are fetched back to back: that
+  // is when every frame counts (it doubles the frame rate while scrolling).
+  // Otherwise, after a short pause that gives an A5 time for the UI, the
+  // client only asks whether anything changed (see waitChange).
   var IDLE_GAP_MS = oldDevice ? 120 : 30;
   var BUSY_MS = 1500;
-  var lastInputAt = 0, gapTimer = null;
-  function frameGap() {
-    return (new Date()).getTime() - lastInputAt < BUSY_MS ? 0 : IDLE_GAP_MS;
+  var lastInputAt = 0, gapTimer = null, changeXhr = null;
+  function touching() {
+    return (new Date()).getTime() - lastInputAt < BUSY_MS;
   }
-  // Input starts: skip whatever idle pause is pending and fetch right away.
+  // Input starts: skip the idle pause or the wait for a change and fetch now.
   function busy() {
     lastInputAt = (new Date()).getTime();
     if (gapTimer) {
       clearTimeout(gapTimer);
       gapTimer = null;
+      nextFrame();
+    } else if (changeXhr) {
+      stopWaiting();
       nextFrame();
     }
   }
@@ -86,6 +90,7 @@
     if (body) { body.device = DEVICE; }
     if (path === "/api/input") { busy(); }
     xhr.send(body ? JSON.stringify(body) : null);
+    return xhr;
   }
 
   // ---- viewport: render exactly what we show ----------------------------
@@ -171,16 +176,38 @@
     if (data.error) { status(data.error, true); }
   }
 
-  setInterval(function () {
-    if (!opened || document.hidden) { return; }
-    api("GET", "/api/state?device=" + DEVICE, null, function (code, data) {
-      if (code === 200) { showState(data); }
-    });
-  }, 3000);
-
   // ---- frames: long-poll, double-buffered --------------------------------
 
-  var frameSeq = 0, framesRunning = false;
+  var frameSeq = 0, framesRunning = false, stateKey = "";
+
+  // An idle page costs one small request per 25 s instead of a picture every
+  // few seconds, so the iPad's Wi-Fi can doze: the gateway answers as soon as
+  // there is a new frame or the address, title or error changed (stateKey),
+  // and only then is a frame fetched. This is also how state reaches the bar,
+  // and how a session the gateway dropped is noticed (api() reopens on 404).
+  function waitChange() {
+    if (!opened || document.hidden) { framesRunning = false; return; }
+    framesRunning = true;
+    var xhr = changeXhr = api("GET", "/api/change?device=" + DEVICE + "&key=" + stateKey, null, function (code, data) {
+      if (xhr !== changeXhr) { return; } // given up for input or a wake-up
+      changeXhr = null;
+      if (code === 200) {
+        stateKey = data.key || "";
+        showState(data);
+        if (data.changed) { nextFrame(); } else { waitChange(); }
+      } else if (code === 404) {
+        framesRunning = false; // api() is reopening the session; it starts frames
+      } else {
+        gapTimer = setTimeout(function () { gapTimer = null; waitChange(); }, 2000);
+      }
+    });
+  }
+
+  function stopWaiting() {
+    var xhr = changeXhr;
+    changeXhr = null;
+    if (xhr) { xhr.abort(); }
+  }
 
   function nextFrame() {
     if (!opened || document.hidden) { framesRunning = false; return; }
@@ -190,9 +217,12 @@
       frames[live].className = "frame";
       img.className = "frame live";
       live = 1 - live;
-      gapTimer = setTimeout(function () { gapTimer = null; nextFrame(); }, frameGap());
+      if (touching()) { nextFrame(); return; }
+      gapTimer = setTimeout(function () { gapTimer = null; waitChange(); }, IDLE_GAP_MS);
     };
-    img.onerror = function () { setTimeout(nextFrame, 1000); };
+    // No picture (no frame yet, or the session is gone): ask, which also
+    // notices a missing session.
+    img.onerror = function () { gapTimer = setTimeout(function () { gapTimer = null; waitChange(); }, 1000); };
     frameSeq += 1;
     img.src = "/api/frame?device=" + DEVICE + "&n=" + frameSeq;
   }
@@ -202,7 +232,11 @@
   }
 
   document.addEventListener("visibilitychange", function () {
-    if (!document.hidden) { startFrames(); }
+    if (document.hidden) { return; }
+    // Woken up: a wait that was under way while the iPad slept has most
+    // likely died with its connection. Fetch the current picture instead.
+    if (changeXhr) { stopWaiting(); framesRunning = false; }
+    startFrames();
   }, false);
 
   // ---- input: taps and swipes --------------------------------------------

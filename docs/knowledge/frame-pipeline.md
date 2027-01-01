@@ -26,6 +26,16 @@ encoding pauses. Code: `src/sessions.js` (server), the frame loop in `public/app
 - **Long-poll.** `GET /api/frame` answers as soon as there is a frame the client has not had, otherwise
   after `FRAME_WAIT_MS` (8 s) with the current one, so the client loop never stalls. One client per
   device, so the session remembers what it served (`seq`/`servedSeq`).
+- **Idle clients wait for a change, not for frames.** Within `BUSY_MS` (1.5 s) of an input the client
+  fetches frames back to back. Otherwise it asks `GET /api/change?key=`, which answers when there is
+  an unserved frame or the address/title/error no longer match `key` (a short hash of them, rechecked
+  every second), else after `CHANGE_WAIT_MS` (25 s) with `changed: false`; only `changed: true` leads
+  to a frame. Before, a still page cost a re-sent JPEG every 8 s plus `/api/state` every 3 s, which kept
+  the iPad's Wi-Fi awake; now about two tiny requests a minute (`requestsPerMin` in
+  `tools/measure.mjs`, e2e step "an idle page costs no pictures"). A page that keeps changing costs one
+  change request per frame on top. The wait also carries the state for the bar and notices a dropped
+  session (404), which the 3 s poll did before. A pending wait counts as a watcher, so the sweep does
+  not stop the screencast under it. Idea from the oldslate-kiosk fork.
 - **Acknowledge screencast frames when served, not when received.** Chromium only renders the next
   frame after an ack, so it encodes only what the iPad fetches. Measured: 16 fps encoded vs. 5.8
   delivered before, equal after; about 60 % less JPEG work on a Raspberry Pi.
