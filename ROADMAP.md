@@ -43,9 +43,9 @@ Goal: numbers instead of impressions, and confidence from more than one setup.
 
 - [ ] **Long-running test**: 72 h on the reference iPad, including sleep/wake, Wi-Fi drop and gateway
       restart. Fix whatever reconnect issues show up.
-- [ ] **Measure and document a baseline** in the README: RAM per session, CPU idle / dashboard /
-      scrolling, touch-to-frame latency, frame size by `JPEG_QUALITY`. Turns "roughly 150–250 MB" into
-      hardware advice. Tool done (`tools/measure.mjs`); numbers from the reference CM4 still to come.
+- [x] **Measure and document a baseline** in the README: RAM per session, CPU idle / dashboard /
+      scrolling, touch-to-frame latency, frame size by `JPEG_QUALITY`. Measured on the reference CM4
+      with `tools/measure.mjs`; details in docs/knowledge/frame-pipeline.md.
 - [x] **Several clients at once**: two devices, eviction when `MAX_SESSIONS` is full, restore after
       the session was closed (`test/e2e/clients.mjs`). Found and fixed: logins were not saved on
       SIGTERM, so every restart or update lost up to 5 minutes of them.

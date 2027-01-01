@@ -38,8 +38,22 @@ and [Browservice](https://github.com/ttalvitie/browservice).
 ## Install
 
 Docker Compose, on any 64-bit Linux host (x86-64 or arm64, e.g. Raspberry Pi 4/5, Compute Module 4).
-Each open session uses roughly 150–250 MB of RAM. The image is ready-made
-(`ghcr.io/andre-r-b/oldslate`), so nothing is built on the host.
+The image is ready-made (`ghcr.io/andre-r-b/oldslate`), so nothing is built on the host.
+
+What it needs, measured on a Raspberry Pi Compute Module 4 (4 cores, 8 GB) at `JPEG_QUALITY=60`
+with `tools/measure.mjs`:
+
+| | CPU | Frames | RAM |
+| --- | --- | --- | --- |
+| No iPad connected | 9 % of one core | – | about 100 MB |
+| Page that does not change | 4 % of one core | – | + about 120 MB for the first session |
+| Live dashboard, one change per second | 10 % of one core | 1 per second, 33 KB | |
+| Scrolling | one core (a quarter of the Pi) | 7–8 per second, 110 KB | |
+| Home Assistant or Mealie page | | | about 150 MB per session |
+
+Each further session on the same pages adds about 35 MB. From a tap to the new frame on the gateway
+takes about 50 ms (90 % under 90 ms); the iPad adds its own time to decode and draw it. A Pi 4 or
+CM4 with 2 GB is enough for one or two iPads.
 
 ```bash
 mkdir oldslate && cd oldslate
@@ -121,7 +135,7 @@ Set in `.env` (read by `docker-compose.yml`).
 | `MAX_SESSIONS` | `4` | Open browser sessions (one per device). When full, a session idle for 2+ minutes is closed. |
 | `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
 | `MAX_DPR` | `2` | `2`: retina iPads get sharp 2× frames from a Chromium of their own, started when the first one connects; with only one kind of iPad, only one Chromium runs. `1`: retina iPads get normal-resolution frames (slightly soft, a quarter of the pixels), one Chromium for all. |
-| `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 70 → 60 gives roughly 150 → 130 → 115 KB per frame; try 70 if scrolling feels slow. |
+| `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 60 gives roughly 135 → 100 KB per frame; try 60–70 if scrolling feels slow. |
 | `IGNORE_HTTPS_ERRORS` | `0` | `1` accepts invalid certificates. Only for LAN services with self-signed certificates. |
 | `CHROMIUM_SANDBOX` | `1` | `0` turns Chromium's sandbox off. Only if it cannot start on your host; see [Security](#security). |
 | `BROWSER_LOCALE` | `de-DE` | Language the remote browser asks sites for. |
