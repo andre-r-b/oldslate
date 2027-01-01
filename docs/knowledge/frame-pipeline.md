@@ -26,6 +26,12 @@ encoding pauses. Code: `src/sessions.js` (server), the frame loop in `public/app
 - **Long-poll.** `GET /api/frame` answers as soon as there is a frame the client has not had, otherwise
   after `FRAME_WAIT_MS` (8 s) with the current one, so the client loop never stalls. One client per
   device, so the session remembers what it served (`seq`/`servedSeq`).
+- **Reduced motion by default.** Contexts get `reducedMotion: "reduce"` (`REDUCE_MOTION=0` turns it
+  off). Found on a real Home Assistant view: UniFi device cards with blinking port LEDs and a network
+  flow card kept Chromium repainting at 60 Hz, so the gateway used about 1.5 cores and the iPad fetched
+  frames non-stop although nothing changed in substance. Both cards, like HA itself, honour
+  `prefers-reduced-motion`. Cards that ignore it still animate; freezing pages nobody watches is a
+  ROADMAP idea. e2e step "pages are told to reduce motion". Idea from the oldslate-kiosk fork.
 - **Idle clients wait for a change, not for frames.** Within `BUSY_MS` (1.5 s) of an input the client
   fetches frames back to back. Otherwise it asks `GET /api/change?key=`, which answers when there is
   an unserved frame or the address/title/error no longer match `key` (a short hash of them, rechecked

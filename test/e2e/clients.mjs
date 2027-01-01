@@ -30,6 +30,11 @@ const site = http.createServer((req, res) => {
   }
   const who = /(?:^|; )who=(\w+)/.exec(req.headers.cookie || "");
   res.setHeader("Content-Type", "text/html");
+  if (url.pathname === "/blink") {
+    // Blinks forever unless the user prefers reduced motion, like the LED of a dashboard card.
+    res.end("<!doctype html><title>blink</title><style>@keyframes b{50%{opacity:0}}#l{width:40px;height:40px;background:red;animation:b 0.5s infinite}@media (prefers-reduced-motion: reduce){#l{animation:none}}</style><div id=l></div>");
+    return;
+  }
   if (url.pathname === "/later") {
     // Stands still, then changes once after 14 s, as a dashboard does when a door opens.
     res.end("<!doctype html><title>later</title><h1 id=t>before</h1><script>setTimeout(function(){t.textContent='after'},14000)</script>");
@@ -259,6 +264,24 @@ try {
       const changedAt = Date.now();
       assert.ok(changedAt - loadedAt < 17000, "change seen in time");
       await waitFor(() => requests.some((r) => r.path === "/api/frame" && r.at >= changedAt - 500), "frame fetched after the change", 2000);
+    } finally {
+      a.page.off("request", record);
+    }
+  });
+
+  await step("pages are told to reduce motion, so a blinking card costs no frames", async () => {
+    const requests = [];
+    const record = (req) => requests.push({ path: new URL(req.url()).pathname, at: Date.now() });
+    a.page.on("request", record);
+    try {
+      await a.go(`${siteUrl}blink`);
+      await waitFor(async () => (await a.title()) === "blink", "page loaded");
+      assert.equal(await a.session().page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches), true);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const from = Date.now();
+      await new Promise((resolve) => setTimeout(resolve, 4000));
+      const frames = requests.filter((r) => r.path === "/api/frame" && r.at >= from).length;
+      assert.equal(frames, 0, `${frames} frames of a page that should stand still`);
     } finally {
       a.page.off("request", record);
     }

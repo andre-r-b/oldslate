@@ -79,6 +79,10 @@ export function loadConfig(env = process.env) {
     jpegQuality: int(env, "JPEG_QUALITY", 80, 30, 100),
     // 1: retina iPads get normal-resolution frames too, so one Chromium serves all.
     maxDpr: int(env, "MAX_DPR", 2, 1, 2),
+    // Pages are told the user prefers reduced motion, so dashboards that honour
+    // it stop blinking LEDs and flowing lines: each animation step is a frame
+    // to render, encode, send and decode.
+    reduceMotion: env.REDUCE_MOTION !== "0",
     ignoreHttpsErrors: env.IGNORE_HTTPS_ERRORS === "1",
     chromiumSandbox: env.CHROMIUM_SANDBOX !== "0",
     locale: env.BROWSER_LOCALE || "de-DE",

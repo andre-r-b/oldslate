@@ -19,6 +19,8 @@ describe("loadConfig", () => {
     assert.equal(c.port, 8787);
     assert.equal(c.jpegQuality, 80);
     assert.equal(c.maxDpr, 2);
+    assert.equal(c.reduceMotion, true);
+    assert.equal(loadConfig({ OLDSLATE_TOKEN: token, REDUCE_MOTION: "0" }).reduceMotion, false);
     assert.equal(c.ignoreHttpsErrors, false);
     assert.equal(c.bookmarkView, "list");
   });
