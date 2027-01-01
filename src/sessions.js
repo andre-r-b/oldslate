@@ -35,9 +35,39 @@ const SAVE_EVERY_MS = 5 * 60 * 1000;
 const BROWSER_UNUSED_MS = 60000; // then a Chromium without sessions is closed
 const HEAL_EVERY_MS = 10000; // retry a failed or crashed page at most this often
 
+// One line per event, for `docker compose logs`: time, event, key=value.
+// Callers pass device ids cut short and addresses cut to their host, enough to
+// follow a device through the log without writing down what it reads.
+export function formatEvent(event, fields = {}, now = new Date()) {
+  const parts = [now.toISOString(), event];
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== "") parts.push(`${key}=${String(value).replace(/\s+/g, "_")}`);
+  }
+  return parts.join(" ");
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host;
+  } catch {
+    return "";
+  }
+}
+
+// "net::ERR_CONNECTION_REFUSED" or "timeout" out of a Playwright error.
+function errorCode(err) {
+  const message = String((err && err.message) || err);
+  const net = /net::ERR_[A-Z_]+/.exec(message);
+  if (net) return net[0];
+  return /timeout/i.test(message) ? "timeout" : "error";
+}
+
 export class SessionManager {
-  constructor(config) {
+  // log: receives one formatted line per event; silent unless given (server.js
+  // passes console.log, tests and tools stay quiet).
+  constructor(config, { log } = {}) {
     this.config = config;
+    this.logLine = log || null;
     this.sessions = new Map();
     this.browsers = new Map(); // pixel ratio -> promise of a Chromium
     this.unusedSince = new Map(); // pixel ratio -> when its last session went
@@ -49,6 +79,14 @@ export class SessionManager {
   // follow the browser's launch-time scale factor, not the context's
   // deviceScaleFactor, so retina iPads on a 1x browser get 1x frames. With
   // only one kind of iPad, only one Chromium runs.
+  log(event, fields) {
+    if (this.logLine) this.logLine(formatEvent(event, fields));
+  }
+
+  logSession(event, s, fields = {}) {
+    this.log(event, { device: s.device.slice(0, 8), ...fields });
+  }
+
   browser(dpr) {
     if (!this.browsers.has(dpr)) {
       const launched = chromium
@@ -65,18 +103,25 @@ export class SessionManager {
           handleSIGTERM: false,
         })
         .then((browser) => {
+          this.log("browser start", { dpr, version: browser.version() });
           browser.on("disconnected", () => {
-            if (this.browsers.get(dpr) !== launched) return; // closed as unused
+            if (this.browsers.get(dpr) !== launched) return; // closed on purpose
             // Every context died with it; clients re-open on their next 404.
             this.browsers.delete(dpr);
+            let lost = 0;
             for (const s of [...this.sessions.values()]) {
-              if (s.viewport.dpr === dpr) this.sessions.delete(s.device);
+              if (s.viewport.dpr === dpr) {
+                this.sessions.delete(s.device);
+                lost += 1;
+              }
             }
+            this.log("browser gone", { dpr, sessions: lost });
           });
           return browser;
         })
         .catch((err) => {
           if (this.browsers.get(dpr) === launched) this.browsers.delete(dpr);
+          this.log("browser failed", { dpr });
           if (this.config.chromiumSandbox && /sandbox/i.test(err.message)) {
             console.error(
               "Chromium could not start its sandbox. In Docker, use the seccomp profile from docker-compose.yml; " +
@@ -102,6 +147,7 @@ export class SessionManager {
       if (now - this.unusedSince.get(dpr) < BROWSER_UNUSED_MS) continue;
       this.browsers.delete(dpr);
       this.unusedSince.delete(dpr);
+      this.log("browser close", { dpr, reason: "unused" });
       await launched.then((b) => b.close()).catch(() => {});
     }
   }
@@ -172,6 +218,7 @@ export class SessionManager {
     const s = { device, viewport, url: url || "", title: "", frame: null, seq: 0, servedSeq: 0, waiters: new Set(),
       casting: false, lastSeen: Date.now(), lastFrameAt: Date.now(), savedAt: Date.now(), error: "" };
     this.sessions.set(device, s);
+    this.logSession("session open", s, { size: `${viewport.width}x${viewport.height}`, dpr: viewport.dpr, host: hostOf(s.url) });
     s.ready = (async () => {
       await this.createPage(s);
       if (s.url) await this.navigate(s, s.url);
@@ -179,7 +226,7 @@ export class SessionManager {
     try {
       await s.ready;
     } catch (err) {
-      await this.close(device, false);
+      await this.close(device, false, "failed");
       throw err;
     }
     return this.describe(s);
@@ -191,7 +238,7 @@ export class SessionManager {
       if (!oldest || s.lastSeen < oldest.lastSeen) oldest = s;
     }
     if (oldest && Date.now() - oldest.lastSeen > 2 * 60 * 1000) {
-      await this.close(oldest.device);
+      await this.close(oldest.device, true, "evicted");
       return;
     }
     throw new HttpError(503, "all sessions are in use, try again later");
@@ -222,6 +269,7 @@ export class SessionManager {
       page.title().then((t) => { s.title = t; }, () => {});
     });
     page.on("crash", () => {
+      this.logSession("page crash", s, { host: hostOf(s.url) });
       s.crashed = true;
       s.error = "The page crashed, restarting.";
     });
@@ -323,7 +371,7 @@ export class SessionManager {
     if (viewport.dpr !== v.dpr) {
       // The pixel ratio is fixed per context; a new one picks up saved state.
       s.viewport = viewport;
-      await this.restart(s);
+      await this.restart(s, "dpr");
       return;
     }
     s.viewport = viewport;
@@ -345,6 +393,8 @@ export class SessionManager {
     } catch (err) {
       // Chromium shows its own error page; the message helps on top of it.
       s.error = String(err.message || err).split("\n")[0].slice(0, 200);
+      // While healing, heal() reports the outage once instead of every retry.
+      if (!s.healing) this.logSession("page load failed", s, { host: hostOf(url), error: errorCode(err) });
     }
     return this.describe(s);
   }
@@ -365,7 +415,8 @@ export class SessionManager {
   }
 
   // For a page that has locked up: a fresh context on the same URL, logins kept.
-  async restart(s) {
+  async restart(s, reason = "manual") {
+    this.logSession("session restart", s, { reason });
     const url = isHttpUrl(s.url) ? s.url : "";
     s.ready = (async () => {
       await this.saveState(s);
@@ -392,10 +443,11 @@ export class SessionManager {
     await Promise.race([context?.close().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
   }
 
-  async close(device, save = true) {
+  async close(device, save = true, reason = "closed") {
     const s = this.sessions.get(device);
     if (!s) return;
     this.sessions.delete(device);
+    this.logSession("session close", s, { reason });
     if (save) await this.saveState(s);
     await this.teardown(s);
   }
@@ -408,7 +460,7 @@ export class SessionManager {
     const now = Date.now();
     for (const s of [...this.sessions.values()]) {
       if (now - s.lastSeen > this.config.idleMs) {
-        await this.close(s.device);
+        await this.close(s.device, true, "idle");
         continue;
       }
       if (s.casting && now - s.lastFrameAt > CAST_IDLE_MS) await this.stopCast(s);
@@ -422,18 +474,28 @@ export class SessionManager {
   // page that failed to load is loaded again (after a power cut the gateway
   // is often up before the app it shows) and a crashed one is replaced.
   heal(s, now) {
+    if (s.healTries && !s.healing && s.page && !s.crashed && !s.page.url().startsWith("chrome-error:")) {
+      this.logSession("page healed", s, { host: hostOf(s.url), tries: s.healTries });
+      s.healTries = 0;
+    }
     if (s.healing || !s.page || !s.casting || now - (s.healedAt || 0) < HEAL_EVERY_MS) return;
     const failed = s.page.url().startsWith("chrome-error:") && isHttpUrl(s.url);
     if (!failed && !s.crashed) return;
+    if (!s.healTries) this.logSession("page heal", s, { host: hostOf(s.url), reason: s.crashed ? "crash" : "load-failed" });
+    s.healTries = (s.healTries || 0) + 1;
     s.healing = true;
     s.healedAt = now;
-    const job = s.crashed ? this.restart(s) : this.navigate(s, s.url);
+    const job = s.crashed ? this.restart(s, "crash") : this.navigate(s, s.url);
     job.catch(() => {}).then(() => { s.healing = false; });
   }
 
   async shutdown() {
     clearInterval(this.sweeper);
-    for (const device of [...this.sessions.keys()]) await this.close(device);
-    for (const launched of [...this.browsers.values()]) await launched.then((b) => b.close()).catch(() => {});
+    for (const device of [...this.sessions.keys()]) await this.close(device, true, "shutdown");
+    for (const [dpr, launched] of [...this.browsers]) {
+      this.browsers.delete(dpr); // so "disconnected" knows it was meant
+      this.log("browser close", { dpr, reason: "shutdown" });
+      await launched.then((b) => b.close()).catch(() => {});
+    }
   }
 }

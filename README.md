@@ -70,7 +70,10 @@ docker compose up -d
 [Security](#security)). A `git clone` of the repository works the same way, with these files already
 in place.
 
-Logs: `docker compose logs -f`.
+Logs: `docker compose logs -f`. One line per event: sessions opened and closed (`idle`, `evicted`,
+`shutdown`), pages that failed to load, crashed or healed, Chromium started or stopped. Devices
+appear as the first 8 characters of their id and addresses only as host and port, so the log holds
+no paths, tokens or cookies.
 
 **Update:** `docker compose pull && docker compose up -d`. Logins and settings survive: they live in
 the `oldslate-data` volume and `.env`. Fetch `docker-compose.yml` and `seccomp-chromium.json` again

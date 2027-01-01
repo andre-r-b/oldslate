@@ -42,7 +42,8 @@ is tested automatically.
 Goal: numbers instead of impressions, and confidence from more than one setup.
 
 - [ ] **Long-running test**: 72 h on the reference iPad, including sleep/wake, Wi-Fi drop and gateway
-      restart. Fix whatever reconnect issues show up.
+      restart. Fix whatever reconnect issues show up. The gateway logs one line per session, page and
+      browser event for it.
 - [x] **Measure and document a baseline** in the README: RAM per session, CPU idle / dashboard /
       scrolling, touch-to-frame latency, frame size by `JPEG_QUALITY`. Measured on the reference CM4
       with `tools/measure.mjs`; details in docs/knowledge/frame-pipeline.md.

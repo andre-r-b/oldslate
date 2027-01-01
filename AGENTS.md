@@ -67,7 +67,7 @@ ES5 client in `public/`, one dependency, Docker Compose deployment. User docs: [
 | Input validation, new input types or keys | `src/input.js` · `test/input.test.js` |
 | Auth, routes, headers, static files, bookmark icons | `src/server.js` · [README, Security](README.md#security) |
 | Configuration and env vars | `src/config.js` · [README, Configuration](README.md#configuration) |
-| Sessions, saved logins, eviction, restart, self-healing | `src/sessions.js` · `test/sessions.test.js` · `test/e2e/clients.mjs` |
+| Sessions, saved logins, eviction, restart, self-healing, event log | `src/sessions.js` · `test/sessions.test.js` · `test/e2e/clients.mjs` |
 | Container, sandbox, seccomp profile, Playwright bump | [README, Security and Development](README.md#development) · `Dockerfile` · `docker-compose.yml` · `tools/make-seccomp.mjs` |
 | What to work on next | [ROADMAP](ROADMAP.md) |
 

@@ -41,7 +41,9 @@ const siteUrl = `http://127.0.0.1:${await listen(site)}/`;
 
 const dataDir = await mkdtemp(path.join(os.tmpdir(), "oldslate-e2e-clients-"));
 const config = loadConfig({ OLDSLATE_TOKEN: TOKEN, DATA_DIR: dataDir, BOOKMARKS: `Site=${siteUrl}`, MAX_SESSIONS: "2" });
-const manager = new SessionManager(config);
+const logLines = [];
+const manager = new SessionManager(config, { log: (line) => logLines.push(line) });
+const logged = (pattern) => logLines.some((line) => pattern.test(line));
 const gateway = createServer(config, manager);
 const gw = `http://127.0.0.1:${await listen(gateway)}`;
 
@@ -178,6 +180,9 @@ try {
     try {
       await waitFor(async () => (await a.title()) === "late app", "page reloaded by the gateway", 25000);
       assert.equal(a.session().error, "");
+      assert.ok(logged(/ page load failed device=\w{8} host=127\.0\.0\.1:\d+ error=net::ERR_CONNECTION_REFUSED/), "load failure logged");
+      assert.ok(logged(/ page heal device=\w{8} host=\S+ reason=load-failed/), "heal logged");
+      await waitFor(() => logged(/ page healed device=\w{8} host=\S+ tries=\d+/), "recovery logged");
     } finally {
       late.close();
     }
@@ -195,6 +200,7 @@ try {
     await waitFor(async () => (await a.title()) === "user:alice", "back on the site as alice");
     await waitFor(async () => (await a.frameWidth()) === 1024, "device A shows frames");
     assert.equal(a.session().error, "");
+    assert.ok(logged(/ page crash device=/) && logged(/ session restart device=\w{8} reason=crash/), "crash and restart logged");
   });
 
   await step("a retina iPad gets 2x frames next to a normal one, from its own Chromium", async () => {
