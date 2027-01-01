@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.js";
 import { InputError, applyInput, parseInput } from "./input.js";
-import { HttpError, SessionManager, isDeviceId, parseViewport } from "./sessions.js";
+import { HttpError, SessionManager, formatEvent, isDeviceId, parseViewport } from "./sessions.js";
 
 const PUBLIC_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
 const COOKIE = "oldslate_token";
@@ -226,16 +226,17 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     config = loadConfig();
     if (!config.token) console.warn("WARNING: running WITHOUT a token. Anyone who can reach this port can use it.");
-    manager = new SessionManager(config);
+    manager = new SessionManager(config, { log: (line) => console.log(line) });
     server = createServer(config, manager);
   } catch (err) {
     console.error(`Configuration error: ${err.message}`);
     process.exit(1);
   }
   server.listen(config.port, "0.0.0.0", () => {
-    console.log(`oldslate gateway on http://0.0.0.0:${config.port}`);
+    console.log(formatEvent("start", { url: `http://0.0.0.0:${config.port}` }));
   });
-  const stop = async () => {
+  const stop = async (signal) => {
+    console.log(formatEvent("stop", { signal }));
     server.close();
     await manager.shutdown();
     process.exit(0);
