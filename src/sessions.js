@@ -259,6 +259,7 @@ export class SessionManager {
       acceptDownloads: false,
       locale: this.config.locale,
       timezoneId: this.config.timezone,
+      reducedMotion: this.config.reduceMotion === false ? "no-preference" : "reduce",
     });
     const page = await s.context.newPage();
     s.page = page;

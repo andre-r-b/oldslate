@@ -145,6 +145,7 @@ Set in `.env` (read by `docker-compose.yml`).
 | `SESSION_IDLE_MS` | `1800000` | Close a session after this long without contact. Logins are kept. |
 | `MAX_DPR` | `2` | `2`: retina iPads get sharp 2× frames from a Chromium of their own, started when the first one connects; with only one kind of iPad, only one Chromium runs. `1`: retina iPads get normal-resolution frames (slightly soft, a quarter of the pixels), one Chromium for all. |
 | `JPEG_QUALITY` | `80` | 30–100. Higher is sharper and larger. On a text-heavy page 80 → 60 gives roughly 135 → 100 KB per frame; try 60–70 if scrolling feels slow. |
+| `REDUCE_MOTION` | `1` | Pages are told you prefer reduced motion, as with the iOS setting. Dashboard cards that honour it stop blinking and flowing animations, which otherwise keep the gateway rendering and the iPad fetching frames all the time (measured: about 1.5 cores for a Home Assistant view with animated network cards). `0` shows animations. |
 | `IGNORE_HTTPS_ERRORS` | `0` | `1` accepts invalid certificates. Only for LAN services with self-signed certificates. |
 | `CHROMIUM_SANDBOX` | `1` | `0` turns Chromium's sandbox off. Only if it cannot start on your host; see [Security](#security). |
 | `BROWSER_LOCALE` | `de-DE` | Language the remote browser asks sites for. |
